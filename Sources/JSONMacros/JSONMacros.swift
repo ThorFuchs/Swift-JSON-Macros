@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+@_exported import JSON
+
+/// Generates `JSONDecodable` and `JSONEncodable` conformances for a struct.
+///
+/// Every stored instance property becomes a JSON member named like the property
+/// (or as `@JSONName` says). Optional properties may be absent or null and are left
+/// out when nil; other properties are required. Members the struct does not know are
+/// skipped (or rejected with `JSONCodingOptions.unknownMembers = .reject`). Constants
+/// with an initial value are neither decoded nor encoded, as with synthesized Codable.
+///
+/// ```swift
+/// @JSONCodable
+/// struct User {
+///     var id: Int
+///     @JSONName("display_name") var name: String
+///     var email: String?
+/// }
+/// let user = try JSONParser().decode(User.self, from: data)
+/// ```
+@attached(extension, conformances: JSONDecodable, JSONEncodable, names: named(decode), named(encode), named(_jsonFields), named(init(_jsonReader:)))
+public macro JSONCodable() = #externalMacro(module: "JSONMacrosPlugin", type: "JSONCodableMacro")
+
+/// Sets the JSON member name of a property in a `@JSONCodable` struct.
+///
+/// - Parameter name: The exact member name.
+@attached(peer)
+public macro JSONName(_ name: String) = #externalMacro(module: "JSONMacrosPlugin", type: "JSONNameMacro")

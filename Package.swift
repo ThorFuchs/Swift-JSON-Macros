@@ -1,0 +1,38 @@
+// swift-tools-version: 6.4
+// SPDX-License-Identifier: Apache-2.0
+import CompilerPluginSupport
+import PackageDescription
+
+let package = Package(
+    name: "Swift-JSON-Macros",
+    platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
+    products: [
+        .library(name: "JSONMacros", targets: ["JSONMacros"]),
+    ],
+    dependencies: [
+        // Development against the unreleased 2.0 line; becomes `from: "2.0.0"` with the release.
+        .package(name: "Swift-JSON", path: "../Swift-JSON"),
+        .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
+    ],
+    targets: [
+        .macro(
+            name: "JSONMacrosPlugin",
+            dependencies: [
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+                .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+            ]
+        ),
+        .target(name: "JSONMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSON", package: "Swift-JSON")]),
+        .testTarget(
+            name: "JSONMacrosTests",
+            dependencies: [
+                "JSONMacros", "JSONMacrosPlugin",
+                .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+            ]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)
