@@ -100,8 +100,8 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
         }
 
         extension Point: JSONDecodable, JSONEncodable {
-            static let _jsonFields = JSONFieldTable(["x", "why"])
-            init(_jsonReader reader: inout JSONReader) throws {
+            nonisolated static let _jsonFields: JSONFieldTable = JSONFieldTable(["x", "why"])
+            nonisolated init(_jsonReader reader: inout JSONReader) throws {
                 var _0: Double? = nil
                 var _1: Double? = nil
                 var object = try reader.beginObject()
@@ -121,10 +121,10 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
                 self.x = _0
                 self.y = _1
             }
-            static func decode(from reader: inout JSONReader) throws -> Self {
+            nonisolated static func decode(from reader: inout JSONReader) throws -> Self {
                 try Self(_jsonReader: &reader)
             }
-            func encode(to emitter: inout JSONEmitter) throws {
+            nonisolated func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.beginObject()
                 try emitter.writeKey(0, in: Self._jsonFields);
                 try emitter.encode(self.x)

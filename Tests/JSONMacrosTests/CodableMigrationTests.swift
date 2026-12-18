@@ -98,14 +98,14 @@ private let specs: [String: MacroSpec] = [
         }
 
         extension Mode: JSONDecodable, JSONEncodable {
-            public static func decode(from reader: inout JSONReader) throws -> Self {
+            public nonisolated static func decode(from reader: inout JSONReader) throws -> Self {
                 let raw = try reader.decode(String.self)
                 guard let value = Self(rawValue: raw) else {
                     throw reader.dataCorrupted("Cannot initialize \(Self.self) from invalid String value \(raw)")
                 }
                 return value
             }
-            public func encode(to emitter: inout JSONEmitter) throws {
+            public nonisolated func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.encode(self.rawValue)
             }
         }
@@ -195,8 +195,8 @@ class TreeNode: Codable, Equatable {
 
             public struct _JSONSlots {
                 public static let names: [String] = ["id"]
-                public static let offset = 0
-                public static let fields = JSONFieldTable(names)
+                public static let offset: Int = 0
+                public static let fields: JSONFieldTable = JSONFieldTable(names)
                 public var _0: Int? = nil
                 public init() {
                 }
