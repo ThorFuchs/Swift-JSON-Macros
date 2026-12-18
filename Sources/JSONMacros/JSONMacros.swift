@@ -35,3 +35,26 @@ public macro JSONCodable() = #externalMacro(module: "JSONMacrosPlugin", type: "J
 /// - Parameter name: The exact member name.
 @attached(peer)
 public macro JSONName(_ name: String) = #externalMacro(module: "JSONMacrosPlugin", type: "JSONNameMacro")
+
+/// A JSON value written as JSON text and checked while compiling.
+///
+/// The literal is parsed with Swift-JSON's parser and `.balanced` limits when the
+/// program is built; a syntax error, duplicate key or limit is a compile error at its
+/// column in the literal. The expansion builds the value directly, so nothing is
+/// parsed at run time; numbers keep their exact spelling and members their order.
+///
+/// ```swift
+/// let config = #json("""
+///     {"name": "demo", "retries": 3, "ratio": 0.25, "tags": ["a", "b"]}
+///     """)
+/// let settings = #json(#"{"theme": "dark", /* JSONC */ }"#, syntax: .jsonc)
+/// ```
+///
+/// - Parameters:
+///   - text: A string literal without interpolation holding one JSON value.
+///   - syntax: `.strict` (RFC 8259, the default) or `.jsonc` for comments and
+///     trailing commas.
+/// - Returns: The value the text describes.
+@freestanding(expression)
+public macro json(_ text: String, syntax: JSONSyntax = .strict) -> JSON =
+    #externalMacro(module: "JSONMacrosPlugin", type: "JSONLiteralMacro")

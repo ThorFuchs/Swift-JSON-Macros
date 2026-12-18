@@ -6,7 +6,7 @@ import SwiftSyntaxMacros
 
 @main
 struct JSONMacrosPlugin: CompilerPlugin {
-    let providingMacros: [any Macro.Type] = [JSONCodableMacro.self, JSONNameMacro.self]
+    let providingMacros: [any Macro.Type] = [JSONCodableMacro.self, JSONNameMacro.self, JSONLiteralMacro.self, JSONPathMacro.self]
 }
 
 struct JSONMacroMessage: DiagnosticMessage {

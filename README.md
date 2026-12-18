@@ -59,6 +59,35 @@ let bytes = try JSONWriter().encode(user)
   a property wrapper is coded through its wrapped value; tuple patterns such as
   `var (a, b): (Int, Int)` must be split.
 
+## `#json`
+
+`#json` turns JSON text into a `JSON` value while compiling. A syntax error, a
+duplicate key or a limit is a compile error at its column in the literal, and the
+program builds the value directly instead of parsing it at run time:
+
+```swift
+let defaults = #json("""
+    {"theme": "dark", "retries": 3, "ratio": 0.25, "tags": ["a", "b"]}
+    """)
+let settings = #json(#"{"theme": "dark", /* JSONC */ }"#, syntax: .jsonc)
+```
+
+Numbers keep their exact spelling and members their order, so the value equals
+what `JSONParser().parse` returns for the same text.
+
+## `#jsonPath`
+
+`#jsonPath` (product `JSONPathMacros`) checks an RFC 9535 query while compiling and
+reports a refusal at its column. At run time the plan is compiled once per query
+text and shared:
+
+```swift
+import JSONPathMacros
+
+let cheapTitles = #jsonPath("$.store.book[?@.price < 10].title")
+let matches = try cheapTitles.evaluate(document)
+```
+
 The macros live in their own package because they depend on swift-syntax; the
 Swift-JSON package itself has no dependencies.
 
