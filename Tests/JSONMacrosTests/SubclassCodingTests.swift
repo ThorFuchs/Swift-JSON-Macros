@@ -102,3 +102,60 @@ private func failure<T>(_ body: () throws -> T) -> String {
     let back = try JSONParser().decode(Labeled<[Int]>.self, from: bytes)
     #expect((back.value, back.label) == ([1, 2], "pair"))
 }
+
+// Differential check against Foundation with the usual hand-written Codable for
+// subclasses: one keyed container, `super.encode(to: encoder)` and `super.init(from:)`.
+@JSONCodable
+class Vehicle: Codable {
+    var wheels: Int
+    var owner: String?
+    init(wheels: Int, owner: String?) { self.wheels = wheels; self.owner = owner }
+}
+
+@JSONCodable
+final class Truck: Vehicle {
+    var load: Double
+    let make = "volvo"
+    init(wheels: Int, owner: String?, load: Double) { self.load = load; super.init(wheels: wheels, owner: owner) }
+    private enum Keys: String, CodingKey { case load, make }
+    required init(from decoder: any Decoder) throws {
+        load = try decoder.container(keyedBy: Keys.self).decode(Double.self, forKey: .load)
+        try super.init(from: decoder)
+    }
+    override func encode(to encoder: any Encoder) throws {
+        try super.encode(to: encoder)
+        var container = encoder.container(keyedBy: Keys.self)
+        try container.encode(load, forKey: .load)
+        try container.encode(make, forKey: .make)
+    }
+}
+
+private func foundationOutcome(_ data: Data) -> String {
+    do {
+        let truck = try JSONDecoder().decode(Truck.self, from: data)
+        return "ok \(truck.wheels) \(truck.owner ?? "-") \(truck.load)"
+    } catch DecodingError.keyNotFound(let key, _) { return "keyNotFound \(key.stringValue)" } catch { return "failure" }
+}
+
+private func directOutcome(_ data: Data) -> String {
+    do {
+        let truck = try JSONParser().decode(Truck.self, from: data)
+        return "ok \(truck.wheels) \(truck.owner ?? "-") \(truck.load)"
+    } catch DecodingError.keyNotFound(let key, _) { return "keyNotFound \(key.stringValue)" } catch { return "failure" }
+}
+
+@Test func subclassesMatchHandWrittenFoundationCoding() throws {
+    let truck = Truck(wheels: 6, owner: "ann", load: 1.5)
+    let direct = try JSONWriter().encode(truck)
+    let sorted = JSONEncoder()
+    sorted.outputFormatting = .sortedKeys
+    let foundation = try sorted.encode(truck)
+    let reencoded = try sorted.encode(try JSONDecoder().decode(Truck.self, from: direct))
+    #expect(reencoded == foundation)
+    #expect(text(direct) == #"{"wheels":6,"owner":"ann","load":1.5,"make":"volvo"}"#)
+    for input in [#"{"wheels":4,"load":2}"#, #"{"load":2,"owner":null,"wheels":4,"extra":1}"#,
+                  #"{"wheels":4}"#, #"{"load":2}"#, #"{"wheels":"4","load":2}"#] {
+        let data = Data(input.utf8)
+        #expect(directOutcome(data) == foundationOutcome(data), "\(input)")
+    }
+}
