@@ -38,18 +38,59 @@ public struct JSONNameMacro: PeerMacro {
     }
 }
 
-public struct JSONCodableMacro: ExtensionMacro {
+public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
+    /// Classes get `init(_jsonReader:)` in their body: a designated initializer cannot
+    /// live in an extension. Structs keep it in the extension so the memberwise
+    /// initializer stays.
+    public static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax,
+                                 conformingTo protocols: [TypeSyntax],
+                                 in context: some MacroExpansionContext) throws -> [DeclSyntax] {
+        guard let type = declaration.as(ClassDeclSyntax.self) else { return [] }
+        // Diagnostics come from the extension role; stay silent here.
+        guard let fields = self.fields(of: type, in: SilentContext(base: context)), unique(fields) else { return [] }
+        let final = type.modifiers.contains { $0.name.tokenKind == .keyword(.final) }
+        let access = accessLevel(type.modifiers)
+        let header = "\(access)\(final ? "" : "required ")init(_jsonReader reader: inout JSONReader) throws"
+        return ["\(raw: header) {\n\(raw: decodeBody(fields).joined(separator: "\n"))\n}"]
+    }
+
+    static func unique(_ fields: [JSONMacroField]) -> Bool { Set(fields.map(\.key)).count == fields.count }
+
+    static func decodeBody(_ fields: [JSONMacroField]) -> [String] {
+        var body = fields.enumerated().map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
+        body.append("var object = try reader.beginObject()")
+        body.append("while let field = try reader.nextField(in: Self._jsonFields, &object) {")
+        body.append("switch field {")
+        for (index, field) in fields.enumerated() {
+            if let wrapped = field.wrapped {
+                body.append("case \(index): _\(index) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
+            } else {
+                body.append("case \(index): _\(index) = try reader.decode((\(field.type)).self)")
+            }
+        }
+        body.append("default: try reader.skipValue()")
+        body.append("}")
+        body.append("}")
+        for (index, field) in fields.enumerated() where field.wrapped == nil {
+            body.append("guard let _\(index) else { throw reader.missingField(\(index), in: Self._jsonFields) }")
+        }
+        for (index, field) in fields.enumerated() { body.append("self.\(field.property) = _\(index)") }
+        return body
+    }
+
     public static func expansion(of node: AttributeSyntax, attachedTo declaration: some DeclGroupSyntax,
                                  providingExtensionsOf type: some TypeSyntaxProtocol, conformingTo protocols: [TypeSyntax],
                                  in context: some MacroExpansionContext) throws -> [ExtensionDeclSyntax] {
         if let enumeration = declaration.as(EnumDeclSyntax.self), rawValueType(of: enumeration) != nil {
             return rawValueExtension(of: enumeration, type: type, protocols: protocols)
         }
-        guard let structure = declaration.as(StructDeclSyntax.self) else {
+        let isClass = declaration.is(ClassDeclSyntax.self)
+        guard declaration.is(StructDeclSyntax.self) || isClass else {
             context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
-                message: "@JSONCodable applies to structs and to enums with a raw value type", id: "struct-only")))
+                message: "@JSONCodable applies to structs, classes and enums with a raw value type", id: "struct-only")))
             return []
         }
+        let structure = declaration
         guard let fields = self.fields(of: structure, in: context) else { return [] }
         var seen = Set<String>()
         for field in fields where !seen.insert(field.key).inserted {
@@ -64,29 +105,15 @@ public struct JSONCodableMacro: ExtensionMacro {
         let access = accessLevel(structure.modifiers)
         let table = "JSONFieldTable([\(fields.map { literal($0.key) }.joined(separator: ", "))])"
         // Generic types cannot have static stored properties.
-        var members = structure.genericParameterClause == nil
+        let generic = declaration.as(StructDeclSyntax.self)?.genericParameterClause != nil
+            || declaration.as(ClassDeclSyntax.self)?.genericParameterClause != nil
+        var members = !generic
             ? ["static let _jsonFields = \(table)"]
             : ["static var _jsonFields: JSONFieldTable { \(table) }"]
         if decodes {
-            var body = fields.enumerated().map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
-            body.append("var object = try reader.beginObject()")
-            body.append("while let field = try reader.nextField(in: Self._jsonFields, &object) {")
-            body.append("switch field {")
-            for (index, field) in fields.enumerated() {
-                if let wrapped = field.wrapped {
-                    body.append("case \(index): _\(index) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
-                } else {
-                    body.append("case \(index): _\(index) = try reader.decode((\(field.type)).self)")
-                }
+            if !isClass {
+                members.append("init(_jsonReader reader: inout JSONReader) throws {\n\(decodeBody(fields).joined(separator: "\n"))\n}")
             }
-            body.append("default: try reader.skipValue()")
-            body.append("}")
-            body.append("}")
-            for (index, field) in fields.enumerated() where field.wrapped == nil {
-                body.append("guard let _\(index) else { throw reader.missingField(\(index), in: Self._jsonFields) }")
-            }
-            for (index, field) in fields.enumerated() { body.append("self.\(field.property) = _\(index)") }
-            members.append("init(_jsonReader reader: inout JSONReader) throws {\n\(body.joined(separator: "\n"))\n}")
             members.append("\(access)static func decode(from reader: inout JSONReader) throws -> Self { try Self(_jsonReader: &reader) }")
         }
         if encodes {
@@ -108,7 +135,7 @@ public struct JSONCodableMacro: ExtensionMacro {
     }
 
     /// The coded stored properties in declaration order; nil after a diagnosed error.
-    static func fields(of structure: StructDeclSyntax, in context: some MacroExpansionContext) -> [JSONMacroField]? {
+    static func fields(of structure: some DeclGroupSyntax, in context: some MacroExpansionContext) -> [JSONMacroField]? {
         var fields: [JSONMacroField] = []
         var failed = false
         // A CodingKeys enum decides names and which properties are coded, as for synthesized Codable.
@@ -179,7 +206,7 @@ public struct JSONCodableMacro: ExtensionMacro {
     }
 
     /// The cases of a nested `CodingKeys` enum, in order, with their JSON names; nil without one.
-    static func codingKeys(of structure: StructDeclSyntax, in context: some MacroExpansionContext,
+    static func codingKeys(of structure: some DeclGroupSyntax, in context: some MacroExpansionContext,
                            failed: inout Bool) -> (cases: [(String, Syntax)], keys: [String: String])? {
         guard let enumeration = structure.memberBlock.members.lazy.compactMap({ $0.decl.as(EnumDeclSyntax.self) })
             .first(where: { $0.name.text == "CodingKeys" }) else { return nil }
@@ -282,5 +309,19 @@ public struct JSONCodableMacro: ExtensionMacro {
             }
         }
         return result + "\""
+    }
+}
+
+
+/// Drops diagnostics, so that two macro roles reading the same declaration report each problem once.
+final class SilentContext<Base: MacroExpansionContext>: MacroExpansionContext {
+    init(base: Base) { self.base = base }
+    let base: Base
+    var lexicalContext: [Syntax] { base.lexicalContext }
+    func makeUniqueName(_ name: String) -> TokenSyntax { base.makeUniqueName(name) }
+    func diagnose(_ diagnostic: Diagnostic) {}
+    func location(of node: some SyntaxProtocol, at position: PositionInSyntaxNode,
+                  filePathMode: SourceLocationFilePathMode) -> AbstractSourceLocation? {
+        base.location(of: node, at: position, filePathMode: filePathMode)
     }
 }

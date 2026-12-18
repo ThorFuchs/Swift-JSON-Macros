@@ -147,3 +147,84 @@ private let specs: [String: MacroSpec] = [
         failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
     )
 }
+
+@JSONCodable
+final class Profile: Codable, Equatable {
+    let id: Int
+    var nick: String?
+    var orders: [Order]
+    init(id: Int, nick: String?, orders: [Order]) { self.id = id; self.nick = nick; self.orders = orders }
+    static func == (a: Profile, b: Profile) -> Bool { a.id == b.id && a.nick == b.nick && a.orders == b.orders }
+}
+
+/// A non-final, recursive class: the generated initializer is `required`.
+@JSONCodable
+class TreeNode: Codable, Equatable {
+    var name: String
+    var children: [TreeNode]
+    init(name: String, children: [TreeNode]) { self.name = name; self.children = children }
+    static func == (a: TreeNode, b: TreeNode) -> Bool { a.name == b.name && a.children == b.children }
+}
+
+@Test func classesMatchCodable() throws {
+    let profile = Data(#"{"id":1,"nick":null,"orders":[{"sum":2,"order_id":3,"status":"active","levels":[1]}]}"#.utf8)
+    let direct = try JSONParser().decode(Profile.self, from: profile)
+    #expect(direct == (try codableDecode(Profile.self, profile)))
+    #expect(try JSONWriter().encode(direct) == (try codableEncode(direct)))
+    let tree = Data(#"{"name":"root","children":[{"name":"a","children":[]},{"name":"b","children":[{"name":"c","children":[]}]}]}"#.utf8)
+    let node = try JSONParser().decode(TreeNode.self, from: tree)
+    #expect(node == (try codableDecode(TreeNode.self, tree)))
+    #expect(try JSONWriter().encode(node) == tree)
+    for input in [#"{"nick":"x","orders":[]}"#, #"{"id":1,"orders":[{"sum":1}]}"#, #"{"id":"1","orders":[]}"#] {
+        let data = Data(input.utf8)
+        #expect(outcome { try JSONParser().decode(Profile.self, from: data) } == outcome { try codableDecode(Profile.self, data) }, "\(input)")
+    }
+}
+
+@Test func expansionOfAClass() {
+    assertMacroExpansion(
+        """
+        @JSONCodable
+        public class Item {
+            public var id: Int
+        }
+        """,
+        expandedSource: """
+        public class Item {
+            public var id: Int
+
+            public required init(_jsonReader reader: inout JSONReader) throws {
+                var _0: Int? = nil
+                var object = try reader.beginObject()
+                while let field = try reader.nextField(in: Self._jsonFields, &object) {
+                    switch field {
+                    case 0:
+                        _0 = try reader.decode((Int).self)
+                    default:
+                        try reader.skipValue()
+                    }
+                }
+                guard let _0 else {
+                    throw reader.missingField(0, in: Self._jsonFields)
+                }
+                self.id = _0
+            }
+        }
+
+        extension Item: JSONDecodable, JSONEncodable {
+            static let _jsonFields = JSONFieldTable(["id"])
+            public static func decode(from reader: inout JSONReader) throws -> Self {
+                try Self(_jsonReader: &reader)
+            }
+            public func encode(to emitter: inout JSONEmitter) throws {
+                try emitter.beginObject()
+                try emitter.writeKey(0, in: Self._jsonFields);
+                try emitter.encode(self.id)
+                try emitter.endObject()
+            }
+        }
+        """,
+        macroSpecs: specs, indentationWidth: .spaces(4),
+        failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
+    )
+}
