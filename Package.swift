@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS(.v18), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(name: "JSONMacros", targets: ["JSONMacros"]),
+        .library(name: "JSONPathMacros", targets: ["JSONPathMacros"]),
     ],
     dependencies: [
         // Development against the unreleased 2.0 line; becomes `from: "2.0.0"` with the release.
@@ -24,13 +25,15 @@ let package = Package(
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
                 // #json parses its literal with Swift-JSON while compiling.
                 .product(name: "JSON", package: "Swift-JSON"),
+                .product(name: "JSONPath", package: "Swift-JSON"),
             ]
         ),
         .target(name: "JSONMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSON", package: "Swift-JSON")]),
+        .target(name: "JSONPathMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSONPath", package: "Swift-JSON")]),
         .testTarget(
             name: "JSONMacrosTests",
             dependencies: [
-                "JSONMacros", "JSONMacrosPlugin",
+                "JSONMacros", "JSONPathMacros", "JSONMacrosPlugin",
                 .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             ]

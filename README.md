@@ -75,6 +75,19 @@ let settings = #json(#"{"theme": "dark", /* JSONC */ }"#, syntax: .jsonc)
 Numbers keep their exact spelling and members their order, so the value equals
 what `JSONParser().parse` returns for the same text.
 
+## `#jsonPath`
+
+`#jsonPath` (product `JSONPathMacros`) checks an RFC 9535 query while compiling and
+reports a refusal at its column. At run time the plan is compiled once per query
+text and shared:
+
+```swift
+import JSONPathMacros
+
+let cheapTitles = #jsonPath("$.store.book[?@.price < 10].title")
+let matches = try cheapTitles.evaluate(document)
+```
+
 The macros live in their own package because they depend on swift-syntax; the
 Swift-JSON package itself has no dependencies.
 
