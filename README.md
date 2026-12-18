@@ -28,6 +28,9 @@ let bytes = try JSONWriter().encode(user)
   their raw value, with the same error as `Codable` for an unknown value. Other
   enums, also with associated values, use synthesized Codable's shape:
   `{"circle":{"radius":2}}`, `{"rect":{"_0":1,"height":2}}`, `{"empty":{}}`.
+- A `let` with an initial value is written like any other property; when decoding,
+  its member is accepted and its value checked and skipped, since the constant
+  keeps its value (synthesized `Codable` does the same).
 - Optional properties may be absent or null and are left out when nil; all other
   properties are required, as with synthesized `Codable`.
 - Unknown members are skipped, or rejected with `JSONCodingOptions.unknownMembers = .reject`.

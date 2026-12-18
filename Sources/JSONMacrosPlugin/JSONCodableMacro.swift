@@ -23,6 +23,10 @@ struct JSONMacroField {
     var type: String
     /// The wrapped type of an optional property; nil for a required one.
     var wrapped: String?
+    /// A `let` with an initial value: part of the JSON representation, so it is
+    /// encoded and its member is known when decoding, but its value is skipped
+    /// because the constant cannot be reassigned (as synthesized Codable does).
+    var initializedConstant = false
 }
 
 /// `@JSONName("...")`: validated here, read by `@JSONCodable`.
@@ -57,12 +61,16 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
     static func unique(_ fields: [JSONMacroField]) -> Bool { Set(fields.map(\.key)).count == fields.count }
 
     static func decodeBody(_ fields: [JSONMacroField]) -> [String] {
-        var body = fields.enumerated().map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
+        var body = fields.enumerated().filter { !$0.element.initializedConstant }
+            .map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
         body.append("var object = try reader.beginObject()")
         body.append("while let field = try reader.nextField(in: Self._jsonFields, &object) {")
         body.append("switch field {")
         for (index, field) in fields.enumerated() {
-            if let wrapped = field.wrapped {
+            if field.initializedConstant {
+                // A known member whose value the constant cannot take: checked and skipped.
+                body.append("case \(index): try reader.skipValue()")
+            } else if let wrapped = field.wrapped {
                 body.append("case \(index): _\(index) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
             } else {
                 body.append("case \(index): _\(index) = try reader.decode((\(field.type)).self)")
@@ -71,10 +79,12 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         body.append("default: try reader.skipValue()")
         body.append("}")
         body.append("}")
-        for (index, field) in fields.enumerated() where field.wrapped == nil {
+        for (index, field) in fields.enumerated() where field.wrapped == nil && !field.initializedConstant {
             body.append("guard let _\(index) else { throw reader.missingField(\(index), in: Self._jsonFields) }")
         }
-        for (index, field) in fields.enumerated() { body.append("self.\(field.property) = _\(index)") }
+        for (index, field) in fields.enumerated() where !field.initializedConstant {
+            body.append("self.\(field.property) = _\(index)")
+        }
         return body
     }
 
@@ -157,8 +167,13 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
                     if case .accessors(let list) = accessors.accessors,
                        list.allSatisfy({ [.keyword(.willSet), .keyword(.didSet)].contains($0.accessorSpecifier.tokenKind) }) {} else { continue }
                 }
-                if constant && binding.initializer != nil { continue }
-                guard let annotation = binding.typeAnnotation?.type else {
+                let initializedConstant = constant && binding.initializer != nil
+                let annotation: TypeSyntax
+                if let explicit = binding.typeAnnotation?.type {
+                    annotation = explicit
+                } else if let inferred = binding.initializer.flatMap({ literalType(of: $0.value) }) {
+                    annotation = inferred
+                } else {
                     context.diagnose(Diagnostic(node: binding, message: JSONMacroMessage(
                         message: "@JSONCodable needs an explicit type for '\(pattern.identifier.text)'", id: "type-annotation")))
                     failed = true; continue
@@ -182,7 +197,8 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
                     }
                     key = listed
                 }
-                fields.append(JSONMacroField(property: property, key: key, type: annotation.trimmedDescription, wrapped: optionalWrapped(annotation)))
+                fields.append(JSONMacroField(property: property, key: key, type: annotation.trimmedDescription,
+                                             wrapped: optionalWrapped(annotation), initializedConstant: initializedConstant))
             }
         }
         if let codingKeys {
@@ -393,7 +409,22 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         return [result]
     }
 
+    /// The type Swift infers for a plain scalar literal initializer; nil for anything else.
+    static func literalType(of expression: ExprSyntax) -> TypeSyntax? {
+        var expression = expression
+        if let prefix = expression.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "-" { expression = prefix.expression }
+        if expression.is(StringLiteralExprSyntax.self) { return "String" }
+        if expression.is(IntegerLiteralExprSyntax.self) { return "Int" }
+        if expression.is(FloatLiteralExprSyntax.self) { return "Double" }
+        if expression.is(BooleanLiteralExprSyntax.self) { return "Bool" }
+        return nil
+    }
+
     static func optionalWrapped(_ type: TypeSyntax) -> String? {
+        if let member = type.as(MemberTypeSyntax.self), member.baseType.trimmedDescription == "Swift",
+           member.name.text == "Optional", let arguments = member.genericArgumentClause?.arguments, arguments.count == 1 {
+            return arguments.first!.argument.trimmedDescription
+        }
         if let optional = type.as(OptionalTypeSyntax.self) { return optional.wrappedType.trimmedDescription }
         if let optional = type.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) { return optional.wrappedType.trimmedDescription }
         if let identifier = type.as(IdentifierTypeSyntax.self), identifier.name.text == "Optional",

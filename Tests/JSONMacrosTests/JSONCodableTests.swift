@@ -165,14 +165,17 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
         @JSONCodable
         struct Inferred {
             var count = 0
+            var created = Date()
         }
         """,
         expandedSource: """
         struct Inferred {
             var count = 0
+            var created = Date()
         }
         """,
-        diagnostics: [DiagnosticSpec(message: "@JSONCodable needs an explicit type for 'count'", line: 3, column: 9)],
+        // A scalar literal implies its type; any other initializer needs an annotation.
+        diagnostics: [DiagnosticSpec(message: "@JSONCodable needs an explicit type for 'created'", line: 4, column: 9)],
         macroSpecs: ["JSONCodable": MacroSpec(type: JSONCodableMacro.self, conformances: ["JSONDecodable", "JSONEncodable"])],
         failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
     )
