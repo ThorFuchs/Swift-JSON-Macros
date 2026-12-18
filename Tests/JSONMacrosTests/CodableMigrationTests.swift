@@ -193,33 +193,52 @@ class TreeNode: Codable, Equatable {
         public class Item {
             public var id: Int
 
-            public required init(_jsonReader reader: inout JSONReader) throws {
-                var _0: Int? = nil
-                var object = try reader.beginObject()
-                while let field = try reader.nextField(in: Self._jsonFields, &object) {
-                    switch field {
+            public struct _JSONSlots {
+                public static let names: [String] = ["id"]
+                public static let offset = 0
+                public static let fields = JSONFieldTable(names)
+                public var _0: Int? = nil
+                public init() {
+                }
+                public mutating func read(_ field: Int, from reader: inout JSONReader) throws {
+                    switch field &- Self.offset {
                     case 0:
                         _0 = try reader.decode((Int).self)
                     default:
                         try reader.skipValue()
                     }
                 }
-                guard let _0 else {
-                    throw reader.missingField(0, in: Self._jsonFields)
+            }
+
+            public required convenience init(_jsonReader reader: inout JSONReader) throws {
+                var slots = _JSONSlots()
+                var object = try reader.beginObject()
+                while let field = try reader.nextField(in: _JSONSlots.fields, &object) {
+                    try slots.read(field, from: &reader)
+                }
+                try self.init(_jsonSlots: slots, reader: &reader)
+            }
+
+            public init(_jsonSlots slots: _JSONSlots, reader: inout JSONReader) throws {
+                guard let _0 = slots._0 else {
+                    throw reader.missingField(_JSONSlots.offset &+ 0, in: _JSONSlots.fields)
                 }
                 self.id = _0
+            }
+
+            public func _jsonEncodeMembers(to emitter: inout JSONEmitter) throws {
+                try emitter.writeKey(_JSONSlots.offset &+ 0, in: _JSONSlots.fields);
+                try emitter.encode(self.id)
             }
         }
 
         extension Item: JSONDecodable, JSONEncodable {
-            static let _jsonFields = JSONFieldTable(["id"])
             public static func decode(from reader: inout JSONReader) throws -> Self {
                 try Self(_jsonReader: &reader)
             }
             public func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.beginObject()
-                try emitter.writeKey(0, in: Self._jsonFields);
-                try emitter.encode(self.id)
+                try _jsonEncodeMembers(to: &emitter)
                 try emitter.endObject()
             }
         }

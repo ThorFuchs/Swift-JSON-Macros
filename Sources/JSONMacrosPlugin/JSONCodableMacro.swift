@@ -46,6 +46,13 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
     /// Classes get `init(_jsonReader:)` in their body: a designated initializer cannot
     /// live in an extension. Structs keep it in the extension so the memberwise
     /// initializer stays.
+    ///
+    /// A final class without a coded superclass reads its members directly. Any other
+    /// class can be subclassed, or is a subclass, so its members are coded flat with
+    /// those of its superclasses, superclass members first: a nested `_JSONSlots`
+    /// struct holds the members read so far (its `_super` holds the superclass's),
+    /// `init(_jsonSlots:reader:)` sets the properties and passes `_super` up the chain,
+    /// and `_jsonEncodeMembers(to:)` writes the members, overridden in each subclass.
     public static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax,
                                  conformingTo protocols: [TypeSyntax],
                                  in context: some MacroExpansionContext) throws -> [DeclSyntax] {
@@ -54,8 +61,89 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         guard let fields = self.fields(of: type, in: SilentContext(base: context)), unique(fields) else { return [] }
         let final = type.modifiers.contains { $0.name.tokenKind == .keyword(.final) }
         let access = accessLevel(type.modifiers)
-        let header = "\(access)\(final ? "" : "required ")init(_jsonReader reader: inout JSONReader) throws"
-        return ["\(raw: header) {\n\(raw: decodeBody(fields).joined(separator: "\n"))\n}"]
+        let superclass = self.superclass(of: type, conformingTo: protocols)
+        if final && superclass == nil {
+            let header = "\(access)init(_jsonReader reader: inout JSONReader) throws"
+            return ["\(raw: header) {\n\(raw: decodeBody(fields).joined(separator: "\n"))\n}"]
+        }
+        let generic = type.genericParameterClause != nil
+        let open = type.modifiers.contains { $0.name.tokenKind == .keyword(.open) }
+
+        // The slots: this class's members after its superclasses' in one field table.
+        let own = "[\(fields.map { literal($0.key) }.joined(separator: ", "))]"
+        let names = superclass.map { "\($0)._JSONSlots.names + \(own)" } ?? own
+        let offset = superclass.map { "\($0)._JSONSlots.names.count" } ?? "0"
+        var slots = generic
+            ? ["\(access)static var names: [String] { \(names) }",
+               "\(access)static var offset: Int { \(offset) }",
+               "\(access)static var fields: JSONFieldTable { JSONFieldTable(names) }"]
+            : ["\(access)static let names: [String] = \(names)",
+               "\(access)static let offset = \(offset)",
+               "\(access)static let fields = JSONFieldTable(names)"]
+        if let superclass { slots.append("\(access)var _super = \(superclass)._JSONSlots()") }
+        for (index, field) in fields.enumerated() where !field.initializedConstant {
+            slots.append("\(access)var _\(index): \(field.wrapped ?? field.type)? = nil")
+        }
+        slots.append("\(access)init() {}")
+        var read = ["\(access)mutating func read(_ field: Int, from reader: inout JSONReader) throws {"]
+        if superclass != nil {
+            read.append("if field < Self.offset { try _super.read(field, from: &reader); return }")
+        }
+        read.append("switch field &- Self.offset {")
+        for (index, field) in fields.enumerated() {
+            if field.initializedConstant {
+                read.append("case \(index): try reader.skipValue()")
+            } else if let wrapped = field.wrapped {
+                read.append("case \(index): _\(index) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
+            } else {
+                read.append("case \(index): _\(index) = try reader.decode((\(field.type)).self)")
+            }
+        }
+        read += ["default: try reader.skipValue()", "}", "}"]
+        slots.append(read.joined(separator: "\n"))
+        var members: [DeclSyntax] = ["\(raw: access)struct _JSONSlots {\n\(raw: slots.joined(separator: "\n"))\n}"]
+
+        let required = !final || superclass != nil ? "required " : ""
+        members.append("""
+            \(raw: access)\(raw: required)convenience init(_jsonReader reader: inout JSONReader) throws {
+            var slots = _JSONSlots()
+            var object = try reader.beginObject()
+            while let field = try reader.nextField(in: _JSONSlots.fields, &object) { try slots.read(field, from: &reader) }
+            try self.init(_jsonSlots: slots, reader: &reader)
+            }
+            """)
+        var assign: [String] = []
+        for (index, field) in fields.enumerated() where !field.initializedConstant {
+            if field.wrapped == nil {
+                assign.append("guard let _\(index) = slots._\(index) else { throw reader.missingField(_JSONSlots.offset &+ \(index), in: _JSONSlots.fields) }")
+                assign.append("self.\(field.property) = _\(index)")
+            } else {
+                assign.append("self.\(field.property) = slots._\(index)")
+            }
+        }
+        if superclass != nil { assign.append("try super.init(_jsonSlots: slots._super, reader: &reader)") }
+        members.append("\(raw: access)init(_jsonSlots slots: _JSONSlots, reader: inout JSONReader) throws {\n\(raw: assign.joined(separator: "\n"))\n}")
+
+        var encode = superclass != nil ? ["try super._jsonEncodeMembers(to: &emitter)"] : []
+        for (index, field) in fields.enumerated() {
+            let key = "try emitter.writeKey(_JSONSlots.offset &+ \(index), in: _JSONSlots.fields)"
+            if field.wrapped != nil {
+                encode.append("if let value = self.\(field.property) { \(key); try emitter.encode(value) }")
+            } else {
+                encode.append("\(key); try emitter.encode(self.\(field.property))")
+            }
+        }
+        let modifiers = (open ? "open " : access) + (superclass != nil ? "override " : "")
+        members.append("\(raw: modifiers)func _jsonEncodeMembers(to emitter: inout JSONEmitter) throws {\n\(raw: encode.joined(separator: "\n"))\n}")
+        return members
+    }
+
+    /// The superclass whose members a class codes first: its first inherited type when
+    /// the class already conforms to the coding protocols, which only a superclass can
+    /// give it. Classes with another superclass are coded on their own.
+    static func superclass(of type: ClassDeclSyntax, conformingTo protocols: [TypeSyntax]) -> String? {
+        guard protocols.isEmpty, let first = type.inheritanceClause?.inheritedTypes.first else { return nil }
+        return first.type.trimmedDescription
     }
 
     static func unique(_ fields: [JSONMacroField]) -> Bool { Set(fields.map(\.key)).count == fields.count }
@@ -111,6 +199,10 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
             return []
         }
         let names = protocols.map { $0.trimmedDescription }
+        // Classes that can be subclassed code their members through `_JSONSlots`.
+        let slotted = declaration.as(ClassDeclSyntax.self).map {
+            !$0.modifiers.contains { $0.name.tokenKind == .keyword(.final) }
+        } ?? false
         let decodes = names.contains { $0.hasSuffix("JSONDecodable") }
         let encodes = names.contains { $0.hasSuffix("JSONEncodable") }
         guard decodes || encodes else { return [] }
@@ -120,8 +212,8 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         // Generic types cannot have static stored properties.
         let generic = declaration.as(StructDeclSyntax.self)?.genericParameterClause != nil
             || declaration.as(ClassDeclSyntax.self)?.genericParameterClause != nil
-        var members = !generic
-            ? ["static let _jsonFields = \(table)"]
+        var members = slotted ? []
+            : !generic ? ["static let _jsonFields = \(table)"]
             : ["static var _jsonFields: JSONFieldTable { \(table) }"]
         if decodes {
             if !isClass {
@@ -129,7 +221,9 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
             }
             members.append("\(access)static func decode(from reader: inout JSONReader) throws -> Self { try Self(_jsonReader: &reader) }")
         }
-        if encodes {
+        if encodes && slotted {
+            members.append("\(access)func encode(to emitter: inout JSONEmitter) throws {\ntry emitter.beginObject()\ntry _jsonEncodeMembers(to: &emitter)\ntry emitter.endObject()\n}")
+        } else if encodes {
             var body = ["try emitter.beginObject()"]
             for (index, field) in fields.enumerated() {
                 if field.wrapped != nil {

@@ -23,7 +23,12 @@ let bytes = try JSONWriter().encode(user)
   name the members, its order is the written member order, and properties it does
   not list are not coded (they need a default value).
 - Classes work too: the macro adds `init(_jsonReader:)` to the class body
-  (`required` unless the class is `final`).
+  (`required` unless the class is `final`). A `@JSONCodable` subclass of a
+  `@JSONCodable` class is coded as one flat object, superclass members first;
+  decoding and encoding through the superclass type use the dynamic type's members.
+  Synthesized `Codable` has no subclass synthesis, so this follows the common
+  hand-written pattern. A member name used on two class levels traps when the
+  subclass is first coded.
 - Enums with a `String`, integer, floating-point or `Bool` raw value are coded as
   their raw value, with the same error as `Codable` for an unknown value. Other
   enums, also with associated values, use synthesized Codable's shape:

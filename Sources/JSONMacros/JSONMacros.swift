@@ -26,7 +26,7 @@
 /// }
 /// let user = try JSONParser().decode(User.self, from: data)
 /// ```
-@attached(member, names: named(init(_jsonReader:)))
+@attached(member, conformances: JSONDecodable, JSONEncodable, names: named(init(_jsonReader:)), named(init(_jsonSlots:reader:)), named(_JSONSlots), named(_jsonEncodeMembers))
 @attached(extension, conformances: JSONDecodable, JSONEncodable, names: named(decode), named(encode), named(_jsonFields), named(_jsonCaseFields), named(init(_jsonReader:)))
 public macro JSONCodable() = #externalMacro(module: "JSONMacrosPlugin", type: "JSONCodableMacro")
 
