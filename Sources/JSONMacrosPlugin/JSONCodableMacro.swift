@@ -266,84 +266,161 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         return rawValueTypes.contains(name) ? name : nil
     }
 
-    /// One enum case and its associated values.
+    struct EnumValue {
+        /// The argument label, nil when unlabeled.
+        var label: String?
+        /// The JSON name: the label or `_N`, renamed by `<Case>CodingKeys`.
+        var key: String
+        var type: String
+        var wrapped: String?
+        /// False when `<Case>CodingKeys` leaves the value out: it keeps its default.
+        var coded = true
+    }
+
     struct EnumCase {
         var name: String
         var key: String
-        /// Label (nil when unlabeled), JSON name, type, wrapped type of an optional.
-        var values: [(label: String?, key: String, type: String, wrapped: String?)]
+        var values: [EnumValue]
+        /// False when `CodingKeys` leaves the case out: it is neither read nor writable.
+        var coded = true
+        var codedValues: [(position: Int, value: EnumValue)] {
+            values.enumerated().filter { $0.element.coded }.map { ($0.offset, $0.element) }
+        }
+    }
+
+    /// The `(case name, raw value)` pairs of a nested key enum, nil without one.
+    static func keyEnum(named name: String, in enumeration: EnumDeclSyntax, in context: some MacroExpansionContext,
+                        failed: inout Bool) -> [(String, String, Syntax)]? {
+        guard let keys = enumeration.memberBlock.members.lazy.compactMap({ $0.decl.as(EnumDeclSyntax.self) })
+            .first(where: { $0.name.text == name }) else { return nil }
+        var result: [(String, String, Syntax)] = []
+        for member in keys.memberBlock.members {
+            guard let declaration = member.decl.as(EnumCaseDeclSyntax.self) else { continue }
+            for element in declaration.elements {
+                var key = bare(element.name.text)
+                if let raw = element.rawValue {
+                    guard let literal = raw.value.as(StringLiteralExprSyntax.self), let text = literal.representedLiteralValue else {
+                        context.diagnose(Diagnostic(node: raw, message: JSONMacroMessage(
+                            message: "@JSONCodable reads CodingKeys raw values only as string literals", id: "coding-key-literal")))
+                        failed = true; continue
+                    }
+                    key = text
+                }
+                result.append((bare(element.name.text), key, Syntax(element)))
+            }
+        }
+        return result
     }
 
     /// Conformances for an enum without raw values, in synthesized Codable's shape
     /// (SE-0295): `{"case":{"label":value,"_1":value}}`, `{"case":{}}` without values.
+    /// `CodingKeys` renames or leaves out cases, `<Case>CodingKeys` renames or leaves
+    /// out associated values (which then need a default), as for synthesized Codable.
     static func caseExtension(of enumeration: EnumDeclSyntax, node: AttributeSyntax, type: some TypeSyntaxProtocol,
                               protocols: [TypeSyntax], in context: some MacroExpansionContext) -> [ExtensionDeclSyntax] {
         let names = protocols.map { $0.trimmedDescription }
         let decodes = names.contains { $0.hasSuffix("JSONDecodable") }
         let encodes = names.contains { $0.hasSuffix("JSONEncodable") }
         guard decodes || encodes else { return [] }
-        if enumeration.memberBlock.members.contains(where: { $0.decl.as(EnumDeclSyntax.self)?.name.text.hasSuffix("CodingKeys") == true }) {
-            context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
-                message: "@JSONCodable does not read CodingKeys of enums yet", id: "enum-coding-keys")))
-            return []
-        }
+        var failed = false
         var cases: [EnumCase] = []
         for member in enumeration.memberBlock.members {
             guard let declaration = member.decl.as(EnumCaseDeclSyntax.self) else { continue }
             for element in declaration.elements {
-                var values: [(label: String?, key: String, type: String, wrapped: String?)] = []
+                let name = element.name.text
+                var values: [EnumValue] = []
+                var defaults: [Bool] = []
                 for (index, parameter) in (element.parameterClause?.parameters ?? []).enumerated() {
                     let first = parameter.firstName.map { bare($0.text) }
                     let label = first == "_" ? nil : first
-                    values.append((label, label ?? "_\(index)", parameter.type.trimmedDescription, optionalWrapped(parameter.type)))
+                    values.append(EnumValue(label: label, key: label ?? "_\(index)", type: parameter.type.trimmedDescription,
+                                            wrapped: optionalWrapped(parameter.type)))
+                    defaults.append(parameter.defaultValue != nil)
                 }
-                let name = element.name.text
-                cases.append(EnumCase(name: name, key: bare(name), values: values))
+                let bareName = bare(name)
+                let keysName = bareName.prefix(1).uppercased() + bareName.dropFirst() + "CodingKeys"
+                if let keys = keyEnum(named: keysName, in: enumeration, in: context, failed: &failed) {
+                    let listed = Dictionary(keys.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+                    for index in values.indices {
+                        if let key = listed[values[index].key] {
+                            values[index].key = key
+                        } else if defaults[index] {
+                            values[index].coded = false
+                        } else {
+                            context.diagnose(Diagnostic(node: Syntax(element), message: JSONMacroMessage(
+                                message: "'\(values[index].key)' of case '\(bareName)' is not in \(keysName), so it needs a default value",
+                                id: "enum-unlisted-value")))
+                            failed = true
+                        }
+                    }
+                    let known = Set(values.map { $0.label ?? "" } + values.indices.map { "_\($0)" })
+                    for (caseName, _, syntax) in keys where !known.contains(caseName) {
+                        context.diagnose(Diagnostic(node: syntax, message: JSONMacroMessage(
+                            message: "\(keysName) case '\(caseName)' does not match an associated value", id: "enum-unmatched-value")))
+                        failed = true
+                    }
+                }
+                cases.append(EnumCase(name: name, key: bareName, values: values))
             }
         }
+        if let keys = keyEnum(named: "CodingKeys", in: enumeration, in: context, failed: &failed) {
+            let listed = Dictionary(keys.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
+            for index in cases.indices {
+                if let key = listed[cases[index].key] { cases[index].key = key } else { cases[index].coded = false }
+            }
+            let known = Set(cases.map { bare($0.name) })
+            for (caseName, _, syntax) in keys where !known.contains(caseName) {
+                context.diagnose(Diagnostic(node: syntax, message: JSONMacroMessage(
+                    message: "CodingKeys case '\(caseName)' does not match an enum case", id: "enum-unmatched-case")))
+                failed = true
+            }
+        }
+        guard !failed else { return [] }
         guard !cases.isEmpty else {
             context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
                 message: "@JSONCodable needs at least one enum case", id: "enum-empty")))
             return []
         }
+        let coded = cases.filter(\.coded)
         let access = accessLevel(enumeration.modifiers)
         let generic = enumeration.genericParameterClause != nil
-        func table(_ name: String, _ keys: [String]) -> String {
-            let value = "JSONFieldTable([\(keys.map(literal).joined(separator: ", "))])"
-            return generic ? "static var \(name): JSONFieldTable { \(value) }" : "static let \(name) = \(value)"
-        }
-        var members = [table("_jsonFields", cases.map(\.key))]
-        // Field tables of the cases' associated values, by case index.
-        let payloads = "[" + cases.map { "JSONFieldTable([\($0.values.map(\.key).map(literal).joined(separator: ", "))])" }.joined(separator: ", ") + "]"
+        let caseTable = "JSONFieldTable([\(coded.map { literal($0.key) }.joined(separator: ", "))])"
+        var members = [generic ? "static var _jsonFields: JSONFieldTable { \(caseTable) }" : "static let _jsonFields = \(caseTable)"]
+        // Field tables of the coded cases' coded associated values, by coded case index.
+        let payloads = "[" + coded.map { item in
+            "JSONFieldTable([\(item.codedValues.map { literal($0.value.key) }.joined(separator: ", "))])"
+        }.joined(separator: ", ") + "]"
         members.append(generic ? "static var _jsonCaseFields: [JSONFieldTable] { \(payloads) }" : "static let _jsonCaseFields = \(payloads)")
         let mismatch = "DecodingError.typeMismatch(Self.self, DecodingError.Context(codingPath: path, debugDescription: \"Invalid number of keys found, expected one.\"))"
         if decodes {
             var body = ["let path = reader.codingPath", "var result: Self? = nil", "var object = try reader.beginObject()",
                         "while let field = try reader.nextField(in: Self._jsonFields, &object) {",
                         "if field >= 0 && result != nil { throw \(mismatch) }", "switch field {"]
-            for (index, item) in cases.enumerated() {
+            for (index, item) in coded.enumerated() {
                 body.append("case \(index):")
-                body += item.values.enumerated().map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
+                let values = item.codedValues
+                body += values.enumerated().map { "var _\($0.offset): \($0.element.value.wrapped ?? $0.element.value.type)? = nil" }
                 body.append("var payload = try reader.beginObject()")
                 body.append("while let value = try reader.nextField(in: Self._jsonCaseFields[\(index)], &payload) {")
                 body.append("switch value {")
-                for (position, value) in item.values.enumerated() {
-                    if let wrapped = value.wrapped {
-                        body.append("case \(position): _\(position) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
+                for (slot, entry) in values.enumerated() {
+                    if let wrapped = entry.value.wrapped {
+                        body.append("case \(slot): _\(slot) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
                     } else {
-                        body.append("case \(position): _\(position) = try reader.decode((\(value.type)).self)")
+                        body.append("case \(slot): _\(slot) = try reader.decode((\(entry.value.type)).self)")
                     }
                 }
                 body.append("default: try reader.skipValue()")
                 body.append("}")
                 body.append("}")
-                for (position, value) in item.values.enumerated() where value.wrapped == nil {
-                    body.append("guard let _\(position) else { throw reader.missingField(\(position), in: Self._jsonCaseFields[\(index)]) }")
+                for (slot, entry) in values.enumerated() where entry.value.wrapped == nil {
+                    body.append("guard let _\(slot) else { throw reader.missingField(\(slot), in: Self._jsonCaseFields[\(index)]) }")
                 }
                 if item.values.isEmpty {
                     body.append("result = .\(item.name)")
                 } else {
-                    let arguments = item.values.enumerated().map { ($0.element.label.map { "\($0): " } ?? "") + "_\($0.offset)" }
+                    // Values left out of <Case>CodingKeys keep their default, so they get no argument.
+                    let arguments = values.enumerated().map { ($0.element.value.label.map { "\($0): " } ?? "") + "_\($0.offset)" }
                     body.append("result = .\(item.name)(\(arguments.joined(separator: ", ")))")
                 }
             }
@@ -355,23 +432,31 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
             members.append("\(access)static func decode(from reader: inout JSONReader) throws -> Self {\n\(body.joined(separator: "\n"))\n}")
         }
         if encodes {
-            var body = ["try emitter.beginObject()", "switch self {"]
-            for (index, item) in cases.enumerated() {
-                let bindings = item.values.indices.map { "let _\($0)" }.joined(separator: ", ")
+            var body = ["switch self {"]
+            var codedIndex = 0
+            for item in cases {
+                let bindings = item.values.indices.map { item.values[$0].coded ? "let _\($0)" : "_" }.joined(separator: ", ")
                 body.append(item.values.isEmpty ? "case .\(item.name):" : "case .\(item.name)(\(bindings)):")
-                body.append("try emitter.writeKey(\(index), in: Self._jsonFields)")
+                guard item.coded else {
+                    body.append("throw emitter.invalidValue(self, \"Case '\(bare(item.name))' cannot be encoded because it is not defined in CodingKeys.\")")
+                    continue
+                }
                 body.append("try emitter.beginObject()")
-                for (position, value) in item.values.enumerated() {
-                    if value.wrapped != nil {
-                        body.append("if let value = _\(position) { try emitter.writeKey(\(position), in: Self._jsonCaseFields[\(index)]); try emitter.encode(value) }")
+                body.append("try emitter.writeKey(\(codedIndex), in: Self._jsonFields)")
+                body.append("try emitter.beginObject()")
+                for (slot, entry) in item.codedValues.enumerated() {
+                    let table = "Self._jsonCaseFields[\(codedIndex)]"
+                    if entry.value.wrapped != nil {
+                        body.append("if let value = _\(entry.position) { try emitter.writeKey(\(slot), in: \(table)); try emitter.encode(value) }")
                     } else {
-                        body.append("try emitter.writeKey(\(position), in: Self._jsonCaseFields[\(index)]); try emitter.encode(_\(position))")
+                        body.append("try emitter.writeKey(\(slot), in: \(table)); try emitter.encode(_\(entry.position))")
                     }
                 }
                 body.append("try emitter.endObject()")
+                body.append("try emitter.endObject()")
+                codedIndex += 1
             }
             body.append("}")
-            body.append("try emitter.endObject()")
             members.append("\(access)func encode(to emitter: inout JSONEmitter) throws {\n\(body.joined(separator: "\n"))\n}")
         }
         let conformances = names.filter { $0.hasSuffix("JSONDecodable") || $0.hasSuffix("JSONEncodable") }.joined(separator: ", ")

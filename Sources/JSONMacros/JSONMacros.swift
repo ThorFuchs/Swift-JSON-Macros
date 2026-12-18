@@ -14,6 +14,8 @@
 /// A `CodingKeys` enum names, orders and selects the members as for synthesized
 /// Codable. Enums with a raw value type are coded as their raw value; other enums
 /// as synthesized Codable codes them: `{"case":{"label":value,"_1":value}}`.
+/// For such enums, `CodingKeys` renames and selects cases, and `<Case>CodingKeys`
+/// renames and selects a case's associated values, as for synthesized Codable.
 ///
 /// ```swift
 /// @JSONCodable

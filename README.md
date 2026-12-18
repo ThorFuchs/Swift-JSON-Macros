@@ -28,6 +28,10 @@ let bytes = try JSONWriter().encode(user)
   their raw value, with the same error as `Codable` for an unknown value. Other
   enums, also with associated values, use synthesized Codable's shape:
   `{"circle":{"radius":2}}`, `{"rect":{"_0":1,"height":2}}`, `{"empty":{}}`.
+  As with synthesized `Codable`, an enum's `CodingKeys` renames and selects cases
+  (encoding an unlisted case throws `EncodingError.invalidValue`), and
+  `<Case>CodingKeys` (for example `MoveCodingKeys`) renames and selects a case's
+  associated values; an unlisted value needs a default and keeps it when decoding.
 - A `let` with an initial value is written like any other property; when decoding,
   its member is accepted and its value checked and skipped, since the constant
   keeps its value (synthesized `Codable` does the same).
