@@ -19,6 +19,15 @@ let bytes = try JSONWriter().encode(user)
 ```
 
 - Stored properties become members named like the property, or as `@JSONName` says.
+- An existing `CodingKeys` enum works as for synthesized `Codable`: its raw values
+  name the members, its order is the written member order, and properties it does
+  not list are not coded (they need a default value).
+- Classes work too: the macro adds `init(_jsonReader:)` to the class body
+  (`required` unless the class is `final`).
+- Enums with a `String`, integer, floating-point or `Bool` raw value are coded as
+  their raw value, with the same error as `Codable` for an unknown value. Other
+  enums, also with associated values, use synthesized Codable's shape:
+  `{"circle":{"radius":2}}`, `{"rect":{"_0":1,"height":2}}`, `{"empty":{}}`.
 - Optional properties may be absent or null and are left out when nil; all other
   properties are required, as with synthesized `Codable`.
 - Unknown members are skipped, or rejected with `JSONCodingOptions.unknownMembers = .reject`.
