@@ -228,3 +228,50 @@ class TreeNode: Codable, Equatable {
         failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
     )
 }
+
+@JSONCodable
+indirect enum Shape: Codable, Equatable {
+    case empty
+    case circle(radius: Double)
+    case rect(Double, height: Double, label: String?)
+    case group([Shape], name: String)
+}
+
+@JSONCodable
+struct Drawing: Codable, Equatable {
+    var shapes: [Shape]
+    var focus: Shape?
+}
+
+@Test func enumsWithAssociatedValuesMatchCodable() throws {
+    let drawing = Drawing(shapes: [.empty, .circle(radius: 2.5), .rect(1, height: 2, label: nil),
+                                   .rect(3, height: 4, label: "door"), .group([.empty, .circle(radius: 1)], name: "g")],
+                          focus: .circle(radius: 9))
+    let bytes = try JSONWriter().encode(drawing)
+    #expect(bytes == (try codableEncode(drawing)))
+    var sorted = JSONWritingOptions(); sorted.keyOrder = .scalar
+    #expect(try JSONWriter(options: sorted).encode(drawing) == (try codableEncode(drawing, JSONWriter(options: sorted))))
+    #expect(try JSONParser().decode(Drawing.self, from: bytes) == drawing)
+    #expect(try codableDecode(Drawing.self, bytes) == drawing)
+}
+
+@Test func enumsWithAssociatedValuesFailLikeCodable() {
+    let inputs = [
+        #"{"shapes":[{}]}"#,
+        #"{"shapes":[{"empty":{},"circle":{"radius":1}}]}"#,
+        #"{"shapes":[{"unknown":{},"empty":{}}]}"#,
+        #"{"shapes":[{"unknown":1}]}"#,
+        #"{"shapes":[{"circle":{}}]}"#,
+        #"{"shapes":[{"circle":{"radius":"x"}}]}"#,
+        #"{"shapes":[{"rect":{"_0":1,"height":2,"extra":true}}]}"#,
+        #"{"shapes":[{"rect":{"height":2}}]}"#,
+        #"{"shapes":[{"empty":[]}]}"#,
+        #"{"shapes":[{"empty":null}]}"#,
+        #"{"shapes":[1]}"#,
+        #"{"shapes":[{"group":{"_0":[{"circle":{"radius":true}}],"name":"g"}}]}"#,
+    ]
+    for input in inputs {
+        let data = Data(input.utf8)
+        #expect(outcome { try JSONParser().decode(Drawing.self, from: data) } == outcome { try codableDecode(Drawing.self, data) }, "\(input)")
+    }
+}

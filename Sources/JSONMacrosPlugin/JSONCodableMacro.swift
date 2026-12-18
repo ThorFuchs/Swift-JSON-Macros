@@ -81,13 +81,16 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
     public static func expansion(of node: AttributeSyntax, attachedTo declaration: some DeclGroupSyntax,
                                  providingExtensionsOf type: some TypeSyntaxProtocol, conformingTo protocols: [TypeSyntax],
                                  in context: some MacroExpansionContext) throws -> [ExtensionDeclSyntax] {
-        if let enumeration = declaration.as(EnumDeclSyntax.self), rawValueType(of: enumeration) != nil {
-            return rawValueExtension(of: enumeration, type: type, protocols: protocols)
+        if let enumeration = declaration.as(EnumDeclSyntax.self) {
+            if rawValueType(of: enumeration) != nil {
+                return rawValueExtension(of: enumeration, type: type, protocols: protocols)
+            }
+            return caseExtension(of: enumeration, node: node, type: type, protocols: protocols, in: context)
         }
         let isClass = declaration.is(ClassDeclSyntax.self)
         guard declaration.is(StructDeclSyntax.self) || isClass else {
             context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
-                message: "@JSONCodable applies to structs, classes and enums with a raw value type", id: "struct-only")))
+                message: "@JSONCodable applies to structs, classes and enums", id: "struct-only")))
             return []
         }
         let structure = declaration
@@ -245,6 +248,120 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         guard let first = enumeration.inheritanceClause?.inheritedTypes.first?.type.trimmedDescription else { return nil }
         let name = first.hasPrefix("Swift.") ? String(first.dropFirst(6)) : first
         return rawValueTypes.contains(name) ? name : nil
+    }
+
+    /// One enum case and its associated values.
+    struct EnumCase {
+        var name: String
+        var key: String
+        /// Label (nil when unlabeled), JSON name, type, wrapped type of an optional.
+        var values: [(label: String?, key: String, type: String, wrapped: String?)]
+    }
+
+    /// Conformances for an enum without raw values, in synthesized Codable's shape
+    /// (SE-0295): `{"case":{"label":value,"_1":value}}`, `{"case":{}}` without values.
+    static func caseExtension(of enumeration: EnumDeclSyntax, node: AttributeSyntax, type: some TypeSyntaxProtocol,
+                              protocols: [TypeSyntax], in context: some MacroExpansionContext) -> [ExtensionDeclSyntax] {
+        let names = protocols.map { $0.trimmedDescription }
+        let decodes = names.contains { $0.hasSuffix("JSONDecodable") }
+        let encodes = names.contains { $0.hasSuffix("JSONEncodable") }
+        guard decodes || encodes else { return [] }
+        if enumeration.memberBlock.members.contains(where: { $0.decl.as(EnumDeclSyntax.self)?.name.text.hasSuffix("CodingKeys") == true }) {
+            context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
+                message: "@JSONCodable does not read CodingKeys of enums yet", id: "enum-coding-keys")))
+            return []
+        }
+        var cases: [EnumCase] = []
+        for member in enumeration.memberBlock.members {
+            guard let declaration = member.decl.as(EnumCaseDeclSyntax.self) else { continue }
+            for element in declaration.elements {
+                var values: [(label: String?, key: String, type: String, wrapped: String?)] = []
+                for (index, parameter) in (element.parameterClause?.parameters ?? []).enumerated() {
+                    let first = parameter.firstName.map { bare($0.text) }
+                    let label = first == "_" ? nil : first
+                    values.append((label, label ?? "_\(index)", parameter.type.trimmedDescription, optionalWrapped(parameter.type)))
+                }
+                let name = element.name.text
+                cases.append(EnumCase(name: name, key: bare(name), values: values))
+            }
+        }
+        guard !cases.isEmpty else {
+            context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
+                message: "@JSONCodable needs at least one enum case", id: "enum-empty")))
+            return []
+        }
+        let access = accessLevel(enumeration.modifiers)
+        let generic = enumeration.genericParameterClause != nil
+        func table(_ name: String, _ keys: [String]) -> String {
+            let value = "JSONFieldTable([\(keys.map(literal).joined(separator: ", "))])"
+            return generic ? "static var \(name): JSONFieldTable { \(value) }" : "static let \(name) = \(value)"
+        }
+        var members = [table("_jsonFields", cases.map(\.key))]
+        // Field tables of the cases' associated values, by case index.
+        let payloads = "[" + cases.map { "JSONFieldTable([\($0.values.map(\.key).map(literal).joined(separator: ", "))])" }.joined(separator: ", ") + "]"
+        members.append(generic ? "static var _jsonCaseFields: [JSONFieldTable] { \(payloads) }" : "static let _jsonCaseFields = \(payloads)")
+        let mismatch = "DecodingError.typeMismatch(Self.self, DecodingError.Context(codingPath: path, debugDescription: \"Invalid number of keys found, expected one.\"))"
+        if decodes {
+            var body = ["let path = reader.codingPath", "var result: Self? = nil", "var object = try reader.beginObject()",
+                        "while let field = try reader.nextField(in: Self._jsonFields, &object) {",
+                        "if field >= 0 && result != nil { throw \(mismatch) }", "switch field {"]
+            for (index, item) in cases.enumerated() {
+                body.append("case \(index):")
+                body += item.values.enumerated().map { "var _\($0.offset): \($0.element.wrapped ?? $0.element.type)? = nil" }
+                body.append("var payload = try reader.beginObject()")
+                body.append("while let value = try reader.nextField(in: Self._jsonCaseFields[\(index)], &payload) {")
+                body.append("switch value {")
+                for (position, value) in item.values.enumerated() {
+                    if let wrapped = value.wrapped {
+                        body.append("case \(position): _\(position) = try reader.decodeNil() ? nil : reader.decode((\(wrapped)).self)")
+                    } else {
+                        body.append("case \(position): _\(position) = try reader.decode((\(value.type)).self)")
+                    }
+                }
+                body.append("default: try reader.skipValue()")
+                body.append("}")
+                body.append("}")
+                for (position, value) in item.values.enumerated() where value.wrapped == nil {
+                    body.append("guard let _\(position) else { throw reader.missingField(\(position), in: Self._jsonCaseFields[\(index)]) }")
+                }
+                if item.values.isEmpty {
+                    body.append("result = .\(item.name)")
+                } else {
+                    let arguments = item.values.enumerated().map { ($0.element.label.map { "\($0): " } ?? "") + "_\($0.offset)" }
+                    body.append("result = .\(item.name)(\(arguments.joined(separator: ", ")))")
+                }
+            }
+            body.append("default: try reader.skipValue()")
+            body.append("}")
+            body.append("}")
+            body.append("guard let result else { throw \(mismatch) }")
+            body.append("return result")
+            members.append("\(access)static func decode(from reader: inout JSONReader) throws -> Self {\n\(body.joined(separator: "\n"))\n}")
+        }
+        if encodes {
+            var body = ["try emitter.beginObject()", "switch self {"]
+            for (index, item) in cases.enumerated() {
+                let bindings = item.values.indices.map { "let _\($0)" }.joined(separator: ", ")
+                body.append(item.values.isEmpty ? "case .\(item.name):" : "case .\(item.name)(\(bindings)):")
+                body.append("try emitter.writeKey(\(index), in: Self._jsonFields)")
+                body.append("try emitter.beginObject()")
+                for (position, value) in item.values.enumerated() {
+                    if value.wrapped != nil {
+                        body.append("if let value = _\(position) { try emitter.writeKey(\(position), in: Self._jsonCaseFields[\(index)]); try emitter.encode(value) }")
+                    } else {
+                        body.append("try emitter.writeKey(\(position), in: Self._jsonCaseFields[\(index)]); try emitter.encode(_\(position))")
+                    }
+                }
+                body.append("try emitter.endObject()")
+            }
+            body.append("}")
+            body.append("try emitter.endObject()")
+            members.append("\(access)func encode(to emitter: inout JSONEmitter) throws {\n\(body.joined(separator: "\n"))\n}")
+        }
+        let conformances = names.filter { $0.hasSuffix("JSONDecodable") || $0.hasSuffix("JSONEncodable") }.joined(separator: ", ")
+        let source: DeclSyntax = "extension \(type.trimmed): \(raw: conformances) {\n\(raw: members.joined(separator: "\n"))\n}"
+        guard let result = source.as(ExtensionDeclSyntax.self) else { return [] }
+        return [result]
     }
 
     /// Conformances for a raw-value enum: the raw value as one JSON scalar, as synthesized Codable does.

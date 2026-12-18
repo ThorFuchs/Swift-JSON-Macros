@@ -147,16 +147,16 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
     assertMacroExpansion(
         """
         @JSONCodable
-        enum Mode {
-            case a
+        actor Counter {
+            var count: Int
         }
         """,
         expandedSource: """
-        enum Mode {
-            case a
+        actor Counter {
+            var count: Int
         }
         """,
-        diagnostics: [DiagnosticSpec(message: "@JSONCodable applies to structs, classes and enums with a raw value type", line: 1, column: 1)],
+        diagnostics: [DiagnosticSpec(message: "@JSONCodable applies to structs, classes and enums", line: 1, column: 1)],
         macroSpecs: ["JSONCodable": MacroSpec(type: JSONCodableMacro.self, conformances: ["JSONDecodable", "JSONEncodable"])],
         failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
     )
