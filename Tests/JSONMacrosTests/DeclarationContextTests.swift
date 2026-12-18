@@ -36,6 +36,20 @@ enum Venue {
     @JSONCodable struct Row: Equatable { var seats: [Seat]; var next: [Self]? }
 }
 
+@propertyWrapper
+struct Clamped: Equatable {
+    var value: Int
+    init(wrappedValue: Int) { value = min(max(wrappedValue, 0), 10) }
+    var wrappedValue: Int { get { value } set { value = min(max(newValue, 0), 10) } }
+}
+
+/// Property wrappers are coded through their wrapped value.
+@JSONCodable
+struct Wrapped: Equatable { @Clamped var level: Int; var name: String }
+
+@JSONCodable
+class WrappedRoot { @Clamped var level: Int; init(level: Int) { self.level = level } }
+
 /// One annotation for several bindings types all of them, as in Swift.
 @JSONCodable
 struct SharedAnnotation: Equatable { var a, b: Int; var c = 1, d: String }
@@ -105,6 +119,14 @@ nonisolated private func decodeIsolatedPoint(_ input: String) throws -> Isolated
     #expect(try JSONParser().decode(Venue.Row.self, from: bytes) == row)
     let spots: [Venue.Spot] = [.at(.init(id: 2)), .nowhere]
     #expect(try JSONParser().decode([Venue.Spot].self, from: try JSONWriter().encode(spots)) == spots)
+}
+
+@Test func propertyWrappersCodeTheirWrappedValue() throws {
+    let wrapped = try JSONParser().decode(Wrapped.self, from: Data(#"{"level":42,"name":"n"}"#.utf8))
+    #expect(wrapped.level == 10)
+    #expect(text(try JSONWriter().encode(wrapped)) == #"{"level":10,"name":"n"}"#)
+    let root = try JSONParser().decode(WrappedRoot.self, from: Data(#"{"level":-3}"#.utf8))
+    #expect(text(try JSONWriter().encode(root)) == #"{"level":0}"#)
 }
 
 @Test func bindingsShareTheirAnnotation() throws {
