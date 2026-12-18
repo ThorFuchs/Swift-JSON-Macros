@@ -35,4 +35,14 @@ public enum _JSONMacroSupport {
         }
         return (stored as! Box<Value>).value
     }
+
+    /// A number of a `#json` literal, with the exact spelling the macro checked.
+    ///
+    /// - Parameter lexeme: A JSON number token that parsed while compiling.
+    /// - Returns: The number, keeping `lexeme` as its original spelling.
+    public static func number(_ lexeme: String) -> JSONNumber {
+        do { return try JSONNumber(parsing: lexeme) } catch {
+            preconditionFailure("#json checked \(lexeme) as a JSON number: \(error)")
+        }
+    }
 }

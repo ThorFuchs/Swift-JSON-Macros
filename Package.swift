@@ -22,6 +22,8 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+                // #json parses its literal with Swift-JSON while compiling.
+                .product(name: "JSON", package: "Swift-JSON"),
             ]
         ),
         .target(name: "JSONMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSON", package: "Swift-JSON")]),
