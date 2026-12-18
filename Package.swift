@@ -33,6 +33,11 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             ]
         ),
+        .testTarget(
+            name: "JSONMacrosMainActorTests",
+            dependencies: ["JSONMacros"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

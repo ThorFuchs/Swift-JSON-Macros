@@ -14,6 +14,8 @@
 /// A `CodingKeys` enum names, orders and selects the members as for synthesized
 /// Codable. Enums with a raw value type are coded as their raw value; other enums
 /// as synthesized Codable codes them: `{"case":{"label":value,"_1":value}}`.
+/// For such enums, `CodingKeys` renames and selects cases, and `<Case>CodingKeys`
+/// renames and selects a case's associated values, as for synthesized Codable.
 ///
 /// ```swift
 /// @JSONCodable
@@ -24,7 +26,7 @@
 /// }
 /// let user = try JSONParser().decode(User.self, from: data)
 /// ```
-@attached(member, names: named(init(_jsonReader:)))
+@attached(member, conformances: JSONDecodable, JSONEncodable, names: named(init(_jsonReader:)), named(init(_jsonSlots:reader:)), named(_JSONSlots), named(_jsonEncodeMembers), named(_JSONTypes))
 @attached(extension, conformances: JSONDecodable, JSONEncodable, names: named(decode), named(encode), named(_jsonFields), named(_jsonCaseFields), named(init(_jsonReader:)))
 public macro JSONCodable() = #externalMacro(module: "JSONMacrosPlugin", type: "JSONCodableMacro")
 

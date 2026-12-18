@@ -98,14 +98,14 @@ private let specs: [String: MacroSpec] = [
         }
 
         extension Mode: JSONDecodable, JSONEncodable {
-            public static func decode(from reader: inout JSONReader) throws -> Self {
+            public nonisolated static func decode(from reader: inout JSONReader) throws -> Self {
                 let raw = try reader.decode(String.self)
                 guard let value = Self(rawValue: raw) else {
                     throw reader.dataCorrupted("Cannot initialize \(Self.self) from invalid String value \(raw)")
                 }
                 return value
             }
-            public func encode(to emitter: inout JSONEmitter) throws {
+            public nonisolated func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.encode(self.rawValue)
             }
         }
@@ -193,33 +193,52 @@ class TreeNode: Codable, Equatable {
         public class Item {
             public var id: Int
 
-            public required init(_jsonReader reader: inout JSONReader) throws {
-                var _0: Int? = nil
-                var object = try reader.beginObject()
-                while let field = try reader.nextField(in: Self._jsonFields, &object) {
-                    switch field {
+            public struct _JSONSlots {
+                public static let names: [String] = ["id"]
+                public static let offset: Int = 0
+                public static let fields: JSONFieldTable = JSONFieldTable(names)
+                public var _0: Int? = nil
+                public init() {
+                }
+                public mutating func read(_ field: Int, from reader: inout JSONReader) throws {
+                    switch field &- Self.offset {
                     case 0:
                         _0 = try reader.decode((Int).self)
                     default:
                         try reader.skipValue()
                     }
                 }
-                guard let _0 else {
-                    throw reader.missingField(0, in: Self._jsonFields)
+            }
+
+            public required convenience init(_jsonReader reader: inout JSONReader) throws {
+                var slots = _JSONSlots()
+                var object = try reader.beginObject()
+                while let field = try reader.nextField(in: _JSONSlots.fields, &object) {
+                    try slots.read(field, from: &reader)
+                }
+                try self.init(_jsonSlots: slots, reader: &reader)
+            }
+
+            public init(_jsonSlots slots: _JSONSlots, reader: inout JSONReader) throws {
+                guard let _0 = slots._0 else {
+                    throw reader.missingField(_JSONSlots.offset &+ 0, in: _JSONSlots.fields)
                 }
                 self.id = _0
+            }
+
+            public func _jsonEncodeMembers(to emitter: inout JSONEmitter) throws {
+                try emitter.writeKey(_JSONSlots.offset &+ 0, in: _JSONSlots.fields);
+                try emitter.encode(self.id)
             }
         }
 
         extension Item: JSONDecodable, JSONEncodable {
-            static let _jsonFields = JSONFieldTable(["id"])
             public static func decode(from reader: inout JSONReader) throws -> Self {
                 try Self(_jsonReader: &reader)
             }
             public func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.beginObject()
-                try emitter.writeKey(0, in: Self._jsonFields);
-                try emitter.encode(self.id)
+                try _jsonEncodeMembers(to: &emitter)
                 try emitter.endObject()
             }
         }
@@ -296,4 +315,87 @@ final class Tagged: Codable, Equatable {
         let data = Data(input.utf8)
         #expect(outcome { try JSONParser().decode(Tagged.self, from: data).count } == outcome { try codableDecode(Tagged.self, data).count }, "\(input)")
     }
+}
+
+/// Enum CodingKeys as synthesized Codable reads them: a renamed case, a case left
+/// out (not writable, not readable), renamed associated values and one left out
+/// that keeps its default.
+@JSONCodable
+enum Command: Codable, Equatable {
+    case move(x: Int, y: Int = 5)
+    case stop
+    case say(String, loud: Bool)
+    case reset
+    enum CodingKeys: String, CodingKey { case move = "MOVE", say, reset }
+    enum MoveCodingKeys: String, CodingKey { case x = "X" }
+    enum SayCodingKeys: String, CodingKey { case _0 = "text", loud }
+}
+
+private func encodeOutcome(_ body: () throws -> Data) -> String {
+    do { return String(decoding: try body(), as: UTF8.self) } catch let error as EncodingError {
+        if case .invalidValue(_, let context) = error {
+            return "invalidValue \(context.codingPath.map(\.stringValue)) \(context.debugDescription)"
+        }
+        return "\(error)"
+    } catch { return "\(error)" }
+}
+
+@Test func enumCodingKeysMatchCodable() throws {
+    let commands: [Command] = [.move(x: 1, y: 2), .say("hi", loud: true), .reset]
+    for writer in [JSONWriter(), JSONWriter(options: { var o = JSONWritingOptions(); o.keyOrder = .scalar; return o }())] {
+        #expect(try writer.encode(commands) == (try codableEncode(commands, writer)))
+    }
+    #expect(String(decoding: try JSONWriter().encode(commands), as: UTF8.self)
+            == #"[{"MOVE":{"X":1}},{"say":{"text":"hi","loud":true}},{"reset":{}}]"#)
+    #expect(encodeOutcome { try JSONWriter().encode([Command.reset, .stop]) }
+            == encodeOutcome { try codableEncode([Command.reset, .stop]) })
+    let inputs = [
+        #"{"MOVE":{"X":4}}"#, #"{"MOVE":{"X":4,"y":9}}"#, #"{"MOVE":{"x":4}}"#, #"{"move":{"X":4}}"#,
+        #"{"stop":{}}"#, #"{"say":{"text":"a","loud":false}}"#, #"{"say":{"_0":"a","loud":false}}"#,
+        #"{"reset":{},"stop":{}}"#, #"{"reset":{},"MOVE":{"X":1}}"#,
+    ]
+    for input in inputs {
+        let data = Data(input.utf8)
+        #expect(outcome { try JSONParser().decode(Command.self, from: data) } == outcome { try codableDecode(Command.self, data) }, "\(input)")
+    }
+}
+
+@Test func diagnosticsForEnumCodingKeys() {
+    assertMacroExpansion(
+        """
+        @JSONCodable
+        enum E {
+            case a(x: Int, y: Int)
+            enum CodingKeys: String, CodingKey {
+                case a, b
+            }
+            enum ACodingKeys: String, CodingKey {
+                case x, z
+            }
+        }
+        """,
+        expandedSource: """
+        enum E {
+            case a(x: Int, y: Int)
+            enum CodingKeys: String, CodingKey {
+                case a, b
+            }
+            enum ACodingKeys: String, CodingKey {
+                case x, z
+            }
+
+            enum _JSONTypes {
+                typealias _0_0 = Int
+                typealias _0_1 = Int
+            }
+        }
+        """,
+        diagnostics: [
+            DiagnosticSpec(message: "'y' of case 'a' is not in ACodingKeys, so it needs a default value", line: 3, column: 10),
+            DiagnosticSpec(message: "ACodingKeys case 'z' does not match an associated value", line: 8, column: 17),
+            DiagnosticSpec(message: "CodingKeys case 'b' does not match an enum case", line: 5, column: 17),
+        ],
+        macroSpecs: specs,
+        failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
+    )
 }

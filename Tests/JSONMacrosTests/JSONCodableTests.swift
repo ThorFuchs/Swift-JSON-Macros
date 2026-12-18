@@ -97,20 +97,25 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
         struct Point {
             var x: Double
             var y: Double?
+
+            enum _JSONTypes {
+                typealias _0 = Double
+                typealias _1 = Double
+            }
         }
 
         extension Point: JSONDecodable, JSONEncodable {
-            static let _jsonFields = JSONFieldTable(["x", "why"])
-            init(_jsonReader reader: inout JSONReader) throws {
-                var _0: Double? = nil
-                var _1: Double? = nil
+            nonisolated static let _jsonFields: JSONFieldTable = JSONFieldTable(["x", "why"])
+            nonisolated init(_jsonReader reader: inout JSONReader) throws {
+                var _0: Self._JSONTypes._0? = nil
+                var _1: Self._JSONTypes._1? = nil
                 var object = try reader.beginObject()
                 while let field = try reader.nextField(in: Self._jsonFields, &object) {
                     switch field {
                     case 0:
-                        _0 = try reader.decode((Double).self)
+                        _0 = try reader.decode((Self._JSONTypes._0).self)
                     case 1:
-                        _1 = try reader.decodeNil() ? nil : reader.decode((Double).self)
+                        _1 = try reader.decodeNil() ? nil : reader.decode((Self._JSONTypes._1).self)
                     default:
                         try reader.skipValue()
                     }
@@ -121,10 +126,10 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
                 self.x = _0
                 self.y = _1
             }
-            static func decode(from reader: inout JSONReader) throws -> Self {
+            nonisolated static func decode(from reader: inout JSONReader) throws -> Self {
                 try Self(_jsonReader: &reader)
             }
-            func encode(to emitter: inout JSONEmitter) throws {
+            nonisolated func encode(to emitter: inout JSONEmitter) throws {
                 try emitter.beginObject()
                 try emitter.writeKey(0, in: Self._jsonFields);
                 try emitter.encode(self.x)

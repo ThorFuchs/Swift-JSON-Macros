@@ -23,11 +23,20 @@ let bytes = try JSONWriter().encode(user)
   name the members, its order is the written member order, and properties it does
   not list are not coded (they need a default value).
 - Classes work too: the macro adds `init(_jsonReader:)` to the class body
-  (`required` unless the class is `final`).
+  (`required` unless the class is `final`). A `@JSONCodable` subclass of a
+  `@JSONCodable` class is coded as one flat object, superclass members first;
+  decoding and encoding through the superclass type use the dynamic type's members.
+  Synthesized `Codable` has no subclass synthesis, so this follows the common
+  hand-written pattern. A member name used on two class levels traps when the
+  subclass is first coded.
 - Enums with a `String`, integer, floating-point or `Bool` raw value are coded as
   their raw value, with the same error as `Codable` for an unknown value. Other
   enums, also with associated values, use synthesized Codable's shape:
   `{"circle":{"radius":2}}`, `{"rect":{"_0":1,"height":2}}`, `{"empty":{}}`.
+  As with synthesized `Codable`, an enum's `CodingKeys` renames and selects cases
+  (encoding an unlisted case throws `EncodingError.invalidValue`), and
+  `<Case>CodingKeys` (for example `MoveCodingKeys`) renames and selects a case's
+  associated values; an unlisted value needs a default and keeps it when decoding.
 - A `let` with an initial value is written like any other property; when decoding,
   its member is accepted and its value checked and skipped, since the constant
   keeps its value (synthesized `Codable` does the same).
@@ -37,6 +46,18 @@ let bytes = try JSONWriter().encode(user)
 - Accepted inputs, limits, errors and written bytes match Swift-JSON's Codable path.
 - A property type that is only `Codable` is read and written through Swift-JSON's
   Codable coders for that value.
+- It works where synthesized `Codable` works: in types nested in other types,
+  generic types and extensions (property types may name sibling nested types),
+  in global-actor-isolated types and in modules with default `MainActor`
+  isolation. Structs and enums get nonisolated members, so they decode and encode
+  from any isolation; a class isolated to a global actor gets an isolated
+  conformance. A type that already lists `JSONDecodable` or `JSONEncodable` gets
+  the members for them.
+- Differences from synthesized `Codable`, all diagnosed or documented: a property
+  needs an explicit type unless its initial value is a plain literal; a typealias
+  for an optional type counts as required, since a macro only sees the spelling;
+  a property wrapper is coded through its wrapped value; tuple patterns such as
+  `var (a, b): (Int, Int)` must be split.
 
 The macros live in their own package because they depend on swift-syntax; the
 Swift-JSON package itself has no dependencies.
