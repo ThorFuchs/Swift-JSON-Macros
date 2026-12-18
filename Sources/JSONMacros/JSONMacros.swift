@@ -7,8 +7,10 @@
 /// Every stored instance property becomes a JSON member named like the property
 /// (or as `@JSONName` says). Optional properties may be absent or null and are left
 /// out when nil; other properties are required. Members the struct does not know are
-/// skipped (or rejected with `JSONCodingOptions.unknownMembers = .reject`). Constants
-/// with an initial value are neither decoded nor encoded, as with synthesized Codable.
+/// skipped (or rejected with `JSONCodingOptions.unknownMembers = .reject`). A constant
+/// with an initial value is encoded, and its member is accepted but not read when
+/// decoding, as with synthesized Codable. Properties need an explicit type unless
+/// their initial value is a plain string, integer, floating-point or Boolean literal.
 /// A `CodingKeys` enum names, orders and selects the members as for synthesized
 /// Codable. Enums with a raw value type are coded as their raw value; other enums
 /// as synthesized Codable codes them: `{"case":{"label":value,"_1":value}}`.

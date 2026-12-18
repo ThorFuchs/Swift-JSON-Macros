@@ -275,3 +275,25 @@ struct Drawing: Codable, Equatable {
         #expect(outcome { try JSONParser().decode(Drawing.self, from: data) } == outcome { try codableDecode(Drawing.self, data) }, "\(input)")
     }
 }
+
+/// Initialized constants and literal-typed properties in a class, against synthesized Codable.
+@JSONCodable
+final class Tagged: Codable, Equatable {
+    let version = 2
+    let scale = -1.5
+    var count = 0
+    var label: String
+    init(label: String) { self.label = label }
+    static func == (a: Tagged, b: Tagged) -> Bool { a.count == b.count && a.label == b.label }
+}
+
+@Test func classConstantsAndInferredLiteralsMatchCodable() throws {
+    let value = Tagged(label: "x")
+    value.count = 4
+    #expect(try JSONWriter().encode(value) == (try codableEncode(value)))
+    #expect(String(decoding: try JSONWriter().encode(value), as: UTF8.self) == #"{"version":2,"scale":-1.5,"count":4,"label":"x"}"#)
+    for input in [#"{"version":9,"scale":"no","count":4,"label":"x"}"#, #"{"count":4,"label":"x"}"#, #"{"label":"x"}"#] {
+        let data = Data(input.utf8)
+        #expect(outcome { try JSONParser().decode(Tagged.self, from: data).count } == outcome { try codableDecode(Tagged.self, data).count }, "\(input)")
+    }
+}
