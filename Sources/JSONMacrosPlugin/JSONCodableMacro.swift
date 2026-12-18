@@ -56,6 +56,22 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
     public static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax,
                                  conformingTo protocols: [TypeSyntax],
                                  in context: some MacroExpansionContext) throws -> [DeclSyntax] {
+        if declaration.is(StructDeclSyntax.self) {
+            guard let fields = self.fields(of: declaration, in: SilentContext(base: context)) else { return [] }
+            return typeAliases(fields.enumerated().compactMap { index, field in
+                field.initializedConstant ? nil : ("_\(index)", field.wrapped ?? field.type)
+            }, access: accessLevel(declaration.modifiers))
+        }
+        if let enumeration = declaration.as(EnumDeclSyntax.self) {
+            guard rawValueType(of: enumeration) == nil else { return [] }
+            var entries: [(String, String)] = []
+            for (caseIndex, element) in enumCaseElements(of: enumeration).enumerated() {
+                for (index, parameter) in (element.parameterClause?.parameters ?? []).enumerated() {
+                    entries.append(("_\(caseIndex)_\(index)", optionalWrapped(parameter.type) ?? parameter.type.trimmedDescription))
+                }
+            }
+            return typeAliases(entries, access: accessLevel(enumeration.modifiers))
+        }
         guard let type = declaration.as(ClassDeclSyntax.self) else { return [] }
         // Diagnostics come from the extension role; stay silent here.
         guard let fields = self.fields(of: type, in: SilentContext(base: context)), unique(fields) else { return [] }
@@ -132,6 +148,30 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         let modifiers = (open ? "open " : access) + (superclass != nil ? "override " : "")
         members.append("\(raw: modifiers)func _jsonEncodeMembers(to emitter: inout JSONEmitter) throws {\n\(raw: encode.joined(separator: "\n"))\n}")
         return members
+    }
+
+    /// Property and associated value types, named in the type's body.
+    ///
+    /// The generated extension sits at file scope, where a type that the declaration
+    /// names relative to its enclosing types (a sibling nested type, say) is not
+    /// visible. The aliases are declared in the type's body, where it is, and the
+    /// extension uses `Self._JSONTypes._N` instead. Types that mention `Self` stay as
+    /// written: in the extension `Self` already means the coded type.
+    static func typeAliases(_ entries: [(name: String, type: String)], access: String) -> [DeclSyntax] {
+        let aliased = entries.filter { aliasable($0.type) }
+        guard !aliased.isEmpty else { return [] }
+        let lines = aliased.map { "\(access)typealias \($0.name) = \($0.type)" }.joined(separator: "\n")
+        return ["\(raw: access)enum _JSONTypes {\n\(raw: lines)\n}"]
+    }
+
+    /// Whether a type can be named through `_JSONTypes`: not if it mentions `Self`.
+    static func aliasable(_ type: String) -> Bool {
+        !type.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_") }).contains("Self")
+    }
+
+    /// Every case element of an enum, in declaration order.
+    static func enumCaseElements(of enumeration: EnumDeclSyntax) -> [EnumCaseElementSyntax] {
+        enumeration.memberBlock.members.flatMap { $0.decl.as(EnumCaseDeclSyntax.self)?.elements.map { $0 } ?? [] }
     }
 
     /// The superclass whose members a class codes first: its first inherited type when
@@ -270,7 +310,14 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
                                                   prefix: isClass ? "" : "nonisolated ")]
         if decodes {
             if !isClass {
-                members.append("nonisolated init(_jsonReader reader: inout JSONReader) throws {\n\(decodeBody(fields).joined(separator: "\n"))\n}")
+                // Name the types through the aliases the member role declared in the body.
+                let aliased = fields.enumerated().map { index, field -> JSONMacroField in
+                    var field = field
+                    guard !field.initializedConstant, aliasable(field.wrapped ?? field.type) else { return field }
+                    if field.wrapped != nil { field.wrapped = "Self._JSONTypes._\(index)" } else { field.type = "Self._JSONTypes._\(index)" }
+                    return field
+                }
+                members.append("nonisolated init(_jsonReader reader: inout JSONReader) throws {\n\(decodeBody(aliased).joined(separator: "\n"))\n}")
             }
             members.append("\(prefix)static func decode(from reader: inout JSONReader) throws -> Self { try Self(_jsonReader: &reader) }")
         }
@@ -537,6 +584,15 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
             context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
                 message: "@JSONCodable needs at least one enum case", id: "enum-empty")))
             return []
+        }
+        // Name the value types through the aliases the member role declared in the body.
+        for caseIndex in cases.indices {
+            for index in cases[caseIndex].values.indices {
+                let value = cases[caseIndex].values[index]
+                guard aliasable(value.wrapped ?? value.type) else { continue }
+                let alias = "Self._JSONTypes._\(caseIndex)_\(index)"
+                if value.wrapped != nil { cases[caseIndex].values[index].wrapped = alias } else { cases[caseIndex].values[index].type = alias }
+            }
         }
         let coded = cases.filter(\.coded)
         let access = accessLevel(enumeration.modifiers) + "nonisolated "

@@ -383,6 +383,11 @@ private func encodeOutcome(_ body: () throws -> Data) -> String {
             enum ACodingKeys: String, CodingKey {
                 case x, z
             }
+
+            enum _JSONTypes {
+                typealias _0_0 = Int
+                typealias _0_1 = Int
+            }
         }
         """,
         diagnostics: [

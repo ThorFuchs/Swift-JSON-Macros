@@ -28,6 +28,14 @@ extension Namespace {
     struct Nested: Equatable { var id: Int }
 }
 
+/// Types named relative to the enclosing type, as nested models usually are.
+enum Venue {
+    @JSONCodable struct Area: Equatable { var id: Int }
+    @JSONCodable struct Seat: Equatable { var area: Area; var spare: [Area]? }
+    @JSONCodable enum Spot: Equatable { case at(Area), nowhere }
+    @JSONCodable struct Row: Equatable { var seats: [Seat]; var next: [Self]? }
+}
+
 /// One annotation for several bindings types all of them, as in Swift.
 @JSONCodable
 struct SharedAnnotation: Equatable { var a, b: Int; var c = 1, d: String }
@@ -88,6 +96,15 @@ nonisolated private func decodeIsolatedPoint(_ input: String) throws -> Isolated
     #expect(try JSONParser().decode([ListedState].self, from: Data(#"["on","off"]"#.utf8)) == [.on, .off])
     #expect(try JSONParser().decode(ListedRoot.self, from: data).id == 4)
     #expect(try JSONWriter().encode(ListedRoot(id: 4)) == data)
+}
+
+@Test func siblingNestedTypesResolve() throws {
+    let row = Venue.Row(seats: [Venue.Seat(area: .init(id: 1), spare: nil)], next: [Venue.Row(seats: [], next: nil)])
+    let bytes = try JSONWriter().encode(row)
+    #expect(text(bytes) == #"{"seats":[{"area":{"id":1}}],"next":[{"seats":[]}]}"#)
+    #expect(try JSONParser().decode(Venue.Row.self, from: bytes) == row)
+    let spots: [Venue.Spot] = [.at(.init(id: 2)), .nowhere]
+    #expect(try JSONParser().decode([Venue.Spot].self, from: try JSONWriter().encode(spots)) == spots)
 }
 
 @Test func bindingsShareTheirAnnotation() throws {

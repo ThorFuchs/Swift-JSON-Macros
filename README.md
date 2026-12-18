@@ -46,6 +46,18 @@ let bytes = try JSONWriter().encode(user)
 - Accepted inputs, limits, errors and written bytes match Swift-JSON's Codable path.
 - A property type that is only `Codable` is read and written through Swift-JSON's
   Codable coders for that value.
+- It works where synthesized `Codable` works: in types nested in other types,
+  generic types and extensions (property types may name sibling nested types),
+  in global-actor-isolated types and in modules with default `MainActor`
+  isolation. Structs and enums get nonisolated members, so they decode and encode
+  from any isolation; a class isolated to a global actor gets an isolated
+  conformance. A type that already lists `JSONDecodable` or `JSONEncodable` gets
+  the members for them.
+- Differences from synthesized `Codable`, all diagnosed or documented: a property
+  needs an explicit type unless its initial value is a plain literal; a typealias
+  for an optional type counts as required, since a macro only sees the spelling;
+  a property wrapper is coded through its wrapped value; tuple patterns such as
+  `var (a, b): (Int, Int)` must be split.
 
 The macros live in their own package because they depend on swift-syntax; the
 Swift-JSON package itself has no dependencies.
