@@ -156,7 +156,7 @@ private func codableEncode<T: Encodable>(_ value: T, _ writer: JSONWriter = JSON
             case a
         }
         """,
-        diagnostics: [DiagnosticSpec(message: "@JSONCodable applies to structs", line: 1, column: 1)],
+        diagnostics: [DiagnosticSpec(message: "@JSONCodable applies to structs and to enums with a raw value type", line: 1, column: 1)],
         macroSpecs: ["JSONCodable": MacroSpec(type: JSONCodableMacro.self, conformances: ["JSONDecodable", "JSONEncodable"])],
         failureHandler: { Issue.record(Comment(rawValue: $0.message + "\n" + "\($0)")) }
     )

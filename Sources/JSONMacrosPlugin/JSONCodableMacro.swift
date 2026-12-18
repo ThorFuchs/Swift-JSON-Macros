@@ -42,8 +42,12 @@ public struct JSONCodableMacro: ExtensionMacro {
     public static func expansion(of node: AttributeSyntax, attachedTo declaration: some DeclGroupSyntax,
                                  providingExtensionsOf type: some TypeSyntaxProtocol, conformingTo protocols: [TypeSyntax],
                                  in context: some MacroExpansionContext) throws -> [ExtensionDeclSyntax] {
+        if let enumeration = declaration.as(EnumDeclSyntax.self), rawValueType(of: enumeration) != nil {
+            return rawValueExtension(of: enumeration, type: type, protocols: protocols)
+        }
         guard let structure = declaration.as(StructDeclSyntax.self) else {
-            context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(message: "@JSONCodable applies to structs", id: "struct-only")))
+            context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
+                message: "@JSONCodable applies to structs and to enums with a raw value type", id: "struct-only")))
             return []
         }
         guard let fields = self.fields(of: structure, in: context) else { return [] }
@@ -57,8 +61,7 @@ public struct JSONCodableMacro: ExtensionMacro {
         let encodes = names.contains { $0.hasSuffix("JSONEncodable") }
         guard decodes || encodes else { return [] }
 
-        let access = structure.modifiers.contains { $0.name.tokenKind == .keyword(.public) || $0.name.tokenKind == .keyword(.open) } ? "public "
-            : structure.modifiers.contains { $0.name.tokenKind == .keyword(.package) } ? "package " : ""
+        let access = accessLevel(structure.modifiers)
         let table = "JSONFieldTable([\(fields.map { literal($0.key) }.joined(separator: ", "))])"
         // Generic types cannot have static stored properties.
         var members = structure.genericParameterClause == nil
@@ -108,6 +111,9 @@ public struct JSONCodableMacro: ExtensionMacro {
     static func fields(of structure: StructDeclSyntax, in context: some MacroExpansionContext) -> [JSONMacroField]? {
         var fields: [JSONMacroField] = []
         var failed = false
+        // A CodingKeys enum decides names and which properties are coded, as for synthesized Codable.
+        let codingKeys = self.codingKeys(of: structure, in: context, failed: &failed)
+        var unlisted: [(String, Syntax)] = []
         for member in structure.memberBlock.members {
             guard let variable = member.decl.as(VariableDeclSyntax.self) else { continue }
             if variable.modifiers.contains(where: { [.keyword(.static), .keyword(.class), .keyword(.lazy)].contains($0.name.tokenKind) }) { continue }
@@ -128,15 +134,119 @@ public struct JSONCodableMacro: ExtensionMacro {
                     failed = true; continue
                 }
                 let property = pattern.identifier.text
-                var key = property.hasPrefix("`") ? String(property.dropFirst().dropLast()) : property
+                let bare = property.hasPrefix("`") ? String(property.dropFirst().dropLast()) : property
+                var key = bare
                 if let renamed {
                     guard variable.bindings.count == 1, let name = name(in: renamed) else { failed = true; continue }
                     key = name
                 }
+                if let codingKeys {
+                    guard let listed = codingKeys.keys[bare] else {
+                        if binding.initializer == nil { unlisted.append((bare, Syntax(binding))) }
+                        continue
+                    }
+                    if renamed != nil && listed != key {
+                        context.diagnose(Diagnostic(node: renamed!, message: JSONMacroMessage(
+                            message: "@JSONName(\"\(key)\") disagrees with CodingKeys, which names '\(bare)' \"\(listed)\"", id: "name-conflict")))
+                        failed = true
+                    }
+                    key = listed
+                }
                 fields.append(JSONMacroField(property: property, key: key, type: annotation.trimmedDescription, wrapped: optionalWrapped(annotation)))
             }
         }
+        if let codingKeys {
+            for (name, node) in unlisted {
+                context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
+                    message: "'\(name)' is not in CodingKeys, so it needs a default value", id: "unlisted-without-default")))
+                failed = true
+            }
+            let coded = Set(fields.map { $0.property.hasPrefix("`") ? String($0.property.dropFirst().dropLast()) : $0.property })
+            for (name, node) in codingKeys.cases where !coded.contains(name) {
+                context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
+                    message: "CodingKeys case '\(name)' does not match a stored property", id: "unmatched-coding-key")))
+                failed = true
+            }
+            // Synthesized Codable writes members in CodingKeys order.
+            let order = Dictionary(uniqueKeysWithValues: codingKeys.cases.enumerated().map { ($0.element.0, $0.offset) })
+            fields.sort { (order[bare($0.property)] ?? 0) < (order[bare($1.property)] ?? 0) }
+        }
         return failed ? nil : fields
+    }
+
+    static func bare(_ property: String) -> String {
+        property.hasPrefix("`") ? String(property.dropFirst().dropLast()) : property
+    }
+
+    /// The cases of a nested `CodingKeys` enum, in order, with their JSON names; nil without one.
+    static func codingKeys(of structure: StructDeclSyntax, in context: some MacroExpansionContext,
+                           failed: inout Bool) -> (cases: [(String, Syntax)], keys: [String: String])? {
+        guard let enumeration = structure.memberBlock.members.lazy.compactMap({ $0.decl.as(EnumDeclSyntax.self) })
+            .first(where: { $0.name.text == "CodingKeys" }) else { return nil }
+        var cases: [(String, Syntax)] = []
+        var keys: [String: String] = [:]
+        for member in enumeration.memberBlock.members {
+            guard let declaration = member.decl.as(EnumCaseDeclSyntax.self) else { continue }
+            for element in declaration.elements {
+                let name = bare(element.name.text)
+                var key = name
+                if let raw = element.rawValue {
+                    guard let literal = raw.value.as(StringLiteralExprSyntax.self), let text = literal.representedLiteralValue else {
+                        context.diagnose(Diagnostic(node: raw, message: JSONMacroMessage(
+                            message: "@JSONCodable reads CodingKeys raw values only as string literals", id: "coding-key-literal")))
+                        failed = true; continue
+                    }
+                    key = text
+                }
+                cases.append((name, Syntax(element)))
+                keys[name] = key
+            }
+        }
+        return (cases, keys)
+    }
+
+    static func accessLevel(_ modifiers: DeclModifierListSyntax) -> String {
+        modifiers.contains { $0.name.tokenKind == .keyword(.public) || $0.name.tokenKind == .keyword(.open) } ? "public "
+            : modifiers.contains { $0.name.tokenKind == .keyword(.package) } ? "package " : ""
+    }
+
+    static let rawValueTypes: Set<String> = ["String", "Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8",
+                                             "UInt16", "UInt32", "UInt64", "Double", "Float", "Bool"]
+
+    /// The raw value type of an enum, when it is one Codable codes as a single value.
+    static func rawValueType(of enumeration: EnumDeclSyntax) -> String? {
+        guard let first = enumeration.inheritanceClause?.inheritedTypes.first?.type.trimmedDescription else { return nil }
+        let name = first.hasPrefix("Swift.") ? String(first.dropFirst(6)) : first
+        return rawValueTypes.contains(name) ? name : nil
+    }
+
+    /// Conformances for a raw-value enum: the raw value as one JSON scalar, as synthesized Codable does.
+    static func rawValueExtension(of enumeration: EnumDeclSyntax, type: some TypeSyntaxProtocol,
+                                  protocols: [TypeSyntax]) -> [ExtensionDeclSyntax] {
+        let names = protocols.map { $0.trimmedDescription }
+        let decodes = names.contains { $0.hasSuffix("JSONDecodable") }
+        let encodes = names.contains { $0.hasSuffix("JSONEncodable") }
+        guard decodes || encodes, let raw = rawValueType(of: enumeration) else { return [] }
+        let access = accessLevel(enumeration.modifiers)
+        var members: [String] = []
+        if decodes {
+            members.append("""
+            \(access)static func decode(from reader: inout JSONReader) throws -> Self {
+            let raw = try reader.decode(\(raw).self)
+            guard let value = Self(rawValue: raw) else {
+            throw reader.dataCorrupted("Cannot initialize \\(Self.self) from invalid \(raw) value \\(raw)")
+            }
+            return value
+            }
+            """)
+        }
+        if encodes {
+            members.append("\(access)func encode(to emitter: inout JSONEmitter) throws { try emitter.encode(self.rawValue) }")
+        }
+        let conformances = names.filter { $0.hasSuffix("JSONDecodable") || $0.hasSuffix("JSONEncodable") }.joined(separator: ", ")
+        let source: DeclSyntax = "extension \(type.trimmed): \(raw: conformances) {\n\(raw: members.joined(separator: "\n"))\n}"
+        guard let result = source.as(ExtensionDeclSyntax.self) else { return [] }
+        return [result]
     }
 
     static func optionalWrapped(_ type: TypeSyntax) -> String? {
