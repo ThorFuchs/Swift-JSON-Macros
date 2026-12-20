@@ -1,4 +1,4 @@
-// swift-tools-version: 6.4
+// swift-tools-version: 6.2
 // SPDX-License-Identifier: Apache-2.0
 import CompilerPluginSupport
 import PackageDescription
@@ -11,8 +11,7 @@ let package = Package(
         .library(name: "JSONPathMacros", targets: ["JSONPathMacros"]),
     ],
     dependencies: [
-        // Development against the unreleased 2.0 line; becomes `from: "2.0.0"` with the release.
-        .package(name: "Swift-JSON", path: "../Swift-JSON"),
+        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "2.0.0-beta.1"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
     ],
     targets: [

@@ -73,7 +73,7 @@ private func failure<T>(_ body: () throws -> T) -> String {
     #expect(try JSONParser().decode(Animal.self, from: bytes).name == "Rex")
     var strict = JSONCodingOptions()
     strict.unknownMembers = .reject
-    #expect(failure { try JSONParser().decode(Animal.self, from: bytes, coding: strict) }.contains("Path: good_boy"))
+    #expect(failure { try JSONParser().decode(Animal.self, from: bytes, coding: strict) }.contains("good_boy"))  // The DecodingError description differs by toolchain ("Path: good_boy" on 6.4)
     #expect(try JSONParser().decode(Puppy.self, from: bytes, coding: strict).age == 1)
 }
 

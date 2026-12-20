@@ -59,6 +59,24 @@ let bytes = try JSONWriter().encode(user)
   a property wrapper is coded through its wrapped value; tuple patterns such as
   `var (a, b): (Int, Int)` must be split.
 
+## Installation
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.0-beta.1"),
+],
+targets: [
+    .target(name: "App", dependencies: [
+        .product(name: "JSONMacros", package: "Swift-JSON-Macros"),
+        .product(name: "JSONPathMacros", package: "Swift-JSON-Macros"),
+    ]),
+]
+```
+
+The version follows Swift-JSON: 2.0.0-beta.1 works with Swift-JSON 2.0.0-beta.1
+and later 2.x releases. `JSONMacros` re-exports `JSON` and `JSONPathMacros`
+re-exports `JSONPath`, so one import is enough.
+
 ## `#json`
 
 `#json` turns JSON text into a `JSON` value while compiling. A syntax error, a
@@ -93,10 +111,7 @@ Swift-JSON package itself has no dependencies.
 
 ## Development
 
-Until Swift-JSON 2.0.0 is tagged, `Package.swift` uses a sibling checkout of
-Swift-JSON's `main` branch (`../Swift-JSON`; the directory must be named
-`Swift-JSON`). CI checks both repositories out side by side and runs `swift test`
-on Linux x86_64 and arm64. With the 2.0.0 tag the dependency becomes
-`from: "2.0.0"`.
+`Package.swift` depends on Swift-JSON `from: "2.0.0-beta.1"`. CI runs `swift test`
+on Linux x86_64 and arm64 with Swift 6.4, and on Swift 6.2.3.
 
-Requires Swift 6.4. License: Apache-2.0.
+Requires Swift 6.2 or later. License: Apache-2.0.
