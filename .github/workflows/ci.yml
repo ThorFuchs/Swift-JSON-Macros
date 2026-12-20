@@ -16,37 +16,31 @@ concurrency:
 
 jobs:
   test:
-    # Until Swift-JSON 2.0.0 is tagged, Package.swift resolves Swift-JSON as the
-    # sibling checkout ../Swift-JSON, so CI checks out its main branch next to us.
-    name: Linux / ${{ matrix.architecture }}
+    name: Linux / ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - architecture: x86_64
+          # Official Swift Ubuntu 24.04 images, pinned by digest (same as Swift-JSON CI).
+          - name: x86_64
             runner: ubuntu-24.04
-          - architecture: arm64
+            image: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+          - name: arm64
             runner: ubuntu-24.04-arm
+            image: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+          # The toolchain floor declared in Package.swift.
+          - name: Swift 6.2.3
+            runner: ubuntu-24.04
+            image: swift@sha256:6dd90eb2359663a2cde8f03e9951f488b23134b3b8fce20e9dcb6cada75dd803
     container:
-      # Official Swift 6.4.0 Ubuntu 24.04 multi-architecture OCI index (same as Swift-JSON CI).
-      image: swift@sha256:31d14d727f4451f25e29bac9c42563a098c39ac66415e8bad970f48038e38aca
+      image: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          path: Swift-JSON-Macros
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          repository: ThorFuchs/Swift-JSON
-          ref: main
-          path: Swift-JSON
-      - name: Record the Swift-JSON revision
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE/Swift-JSON"
-          git -C Swift-JSON rev-parse HEAD
+      - name: Show toolchain
+        run: swift --version
       - name: Build and test
-        working-directory: Swift-JSON-Macros
         run: swift test
