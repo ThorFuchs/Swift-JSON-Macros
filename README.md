@@ -63,7 +63,7 @@ let bytes = try JSONWriter().encode(user)
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.0-beta.1"),
+    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.0"),
 ],
 targets: [
     .target(name: "App", dependencies: [
@@ -73,8 +73,8 @@ targets: [
 ]
 ```
 
-The version follows Swift-JSON: 2.0.0-beta.1 works with Swift-JSON 2.0.0-beta.1
-and later 2.x releases. `JSONMacros` re-exports `JSON` and `JSONPathMacros`
+The version follows Swift-JSON: 2.0.0 works with Swift-JSON 2.0.0 and later
+2.x releases. `JSONMacros` re-exports `JSON` and `JSONPathMacros`
 re-exports `JSONPath`, so one import is enough.
 
 ## `#json`
@@ -111,7 +111,7 @@ Swift-JSON package itself has no dependencies.
 
 ## Development
 
-`Package.swift` depends on Swift-JSON `from: "2.0.0-beta.1"`. CI runs `swift test`
+`Package.swift` depends on Swift-JSON `from: "2.0.0"`. CI runs `swift test`
 on Linux x86_64 and arm64 with Swift 6.4, and on Swift 6.2.3.
 
 Requires Swift 6.2 or later. License: Apache-2.0.
