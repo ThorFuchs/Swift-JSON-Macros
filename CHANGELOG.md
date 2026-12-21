@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0 (2026-12-21)
+
+Final release, alongside Swift-JSON 2.0.0. Same API as 2.0.0-beta.1.
+
+- Depends on the final Swift-JSON 2.0.0 (`from: "2.0.0"`, was `from: "2.0.0-beta.1"`).
+
 ## 2.0.0-beta.1 (2026-12-20)
 
 First release, alongside Swift-JSON 2.0.0-beta.1.

@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "JSONPathMacros", targets: ["JSONPathMacros"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "2.0.0-beta.1"),
+        .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "2.0.0"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
     ],
     targets: [
