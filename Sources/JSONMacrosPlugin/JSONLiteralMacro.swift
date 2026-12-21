@@ -31,15 +31,12 @@ public struct JSONLiteralMacro: ExpressionMacro {
         let value: JSON
         do {
             value = try JSONParser(options: .init(limits: .balanced, syntax: syntax)).parse(text)
-        } catch let failure as JSONFailure {
-            let offset = failure.location.map { Int($0.byteOffset) }
+        } catch {
+            // parse(_:) throws only JSONFailure (typed throws), so `error` is one.
+            let offset = error.location.map { Int($0.byteOffset) }
             let position = offset.flatMap { sourcePosition(ofByte: $0, in: literal, text: text) }
             context.diagnose(Diagnostic(node: literal, position: position, message: JSONMacroMessage(
-                message: "Invalid JSON: \(explanation(of: failure))", id: "json-invalid")))
-            return "JSON.null"
-        } catch {
-            context.diagnose(Diagnostic(node: literal, message: JSONMacroMessage(
-                message: "Invalid JSON: \(error)", id: "json-invalid")))
+                message: "Invalid JSON: \(explanation(of: error))", id: "json-invalid")))
             return "JSON.null"
         }
         return ExprSyntax(stringLiteral: swiftExpression(for: value))
