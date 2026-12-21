@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 (2026-12-21)
+
+- `#json`: removes the compiler warning "'as' test is always true" in `JSONLiteralMacro.swift`. Swift-JSON 2.0's parser throws only `JSONFailure` (typed throws), so the extra catch clause was dead. No behavior change.
+
 ## 2.0.0 (2026-12-21)
 
 Final release, alongside Swift-JSON 2.0.0. Same API as 2.0.0-beta.1.

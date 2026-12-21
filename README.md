@@ -63,7 +63,7 @@ let bytes = try JSONWriter().encode(user)
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.0"),
+    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.1"),
 ],
 targets: [
     .target(name: "App", dependencies: [
