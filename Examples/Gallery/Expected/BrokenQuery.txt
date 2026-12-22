@@ -1,0 +1,1 @@
+BrokenQuery.swift:3:23: error: Invalid JSONPath: invalid syntax (from macro 'jsonPath')

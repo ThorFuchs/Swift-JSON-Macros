@@ -1,0 +1,30 @@
+name: Bug report
+description: Something behaves differently than documented.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problems go through private reporting (see SECURITY.md), not here. Remove credentials and real customer data."
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions and platform
+      description: Swift-JSON-Macros, Swift-JSON and swift-syntax versions from Package.resolved; OS and architecture; output of `swift --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest type, literal or query that shows the problem, with the JSON it reads or writes. Keep exact number and key spellings when they matter.
+      render: swift
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the compiler message, the thrown error or the written JSON.
+    validations:
+      required: true

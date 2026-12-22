@@ -1,0 +1,1 @@
+TwoNames.swift:3:1: error: Two properties use the JSON name "id" (from macro 'JSONCodable')

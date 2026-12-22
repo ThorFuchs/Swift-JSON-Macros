@@ -1,0 +1,6 @@
+[
+  {"repository": "Swift-JSON", "name": "Swift JSON", "text": "The engine: exact values, strict parsing, JSON Schema, JSON Patch, JSONPath, streaming and a command-line tool."},
+  {"repository": "Swift-JSON-Macros", "name": "Swift JSON Macros", "text": "@JSONCodable models without containers, and JSON and JSONPath literals checked while compiling."},
+  {"repository": "Swift-JSON-Vapor", "name": "Swift JSON Vapor", "text": "Exact JSON requests, responses and schema validation for Vapor 5 and Vapor 4."},
+  {"repository": "Swift-JSON-Hummingbird", "name": "Swift JSON Hummingbird", "text": "Exact JSON requests, responses and schema validation for Hummingbird 2."}
+]

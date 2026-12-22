@@ -1,0 +1,202 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Rendered by Scripts/build_site.py; see Documentation/Site/README.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swift JSON Macros: JSON coding checked by the compiler</title>
+<meta name="description" content="@JSONCodable generates fast JSON coding for Swift structs, classes and enums. #json and #jsonPath check literals and queries while compiling. Guides, checked examples and API reference.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Swift JSON Macros">
+<meta property="og:description" content="JSON coding for Swift types, and JSON literals the compiler checks.">
+<meta property="og:image" content="{{url}}assets/identity/light.png">
+<link rel="canonical" href="{{url}}">
+<link rel="icon" href="{{base}}/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{base}}/assets/site.css">
+<script src="{{base}}/assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{{header}}
+{{banner}}
+
+<main id="main">
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Swift 6.2+ · Apple platforms and Linux</p>
+      <h1 id="hero-title">JSON coding, written and checked by the compiler.</h1>
+      <p class="lead">Annotate a type with <code>@JSONCodable</code> and Swift JSON reads and writes it in one pass, with the names and shapes you know from <code>Codable</code>. Write JSON and JSONPath as literals, and mistakes in them stop the build.</p>
+      <p class="actions">
+        <a class="button primary" href="#get-started">Get started</a>
+        <a class="button" href="#reference">Guides and reference</a>
+      </p>
+      <dl class="release-facts" aria-label="Release">{{facts}}</dl>
+    </div>
+    <figure class="hero-art">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="{{base}}/assets/identity/dark.svg">
+        <img src="{{base}}/assets/identity/light.svg" width="1600" height="540" alt="The Swift JSON Macros wordmark beside a type whose decode and encode methods are generated">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section id="get-started" class="band" aria-labelledby="get-started-title">
+  <div class="wrap">
+    <h2 id="get-started-title">Get started</h2>
+    <p class="section-lead">Read and write a user. This program was compiled and run with {{version_text:main}} when this page was built.</p>
+    <ol class="steps">
+      <li>
+        <h3>Add the package</h3>
+        <p>In the <code>dependencies</code> of your <code>Package.swift</code>:</p>
+        <div class="code"><button class="copy" type="button" data-copy="package-line" aria-label="Copy the package dependency">Copy</button><pre id="package-line" tabindex="0" role="region" aria-label="Package dependency"><code>{{package:main}}</code></pre></div>
+        <p>Then give your target the <code>JSONMacros</code> product:</p>
+        <div class="code"><button class="copy" type="button" data-copy="product-line" aria-label="Copy the product dependency">Copy</button><pre id="product-line" tabindex="0" role="region" aria-label="Product dependency"><code>.product(name: "JSONMacros", package: "Swift-JSON-Macros")</code></pre></div>
+      </li>
+      <li>
+        <h3>Annotate a type</h3>
+        <p>The <code>main.swift</code> of an executable target:</p>
+        {{code:QuickStart.swift}}
+      </li>
+      <li>
+        <h3>Run it</h3>
+        {{output:QuickStart}}
+      </li>
+    </ol>
+    <p class="note">The input has no <code>email</code>, so the optional property is <code>nil</code> and is left out again when writing. The unknown member <code>team</code> is skipped. Read more in <a href="{{route:JSONMacros/documentation/jsonmacros/gettingstarted/}}">Getting started</a>.</p>
+  </div>
+</section>
+
+<section id="capabilities" class="band alt" aria-labelledby="capabilities-title">
+  <div class="wrap">
+    <h2 id="capabilities-title">What the macros do</h2>
+
+    <article class="feature" aria-labelledby="f-models">
+      <div class="feature-text">
+        <p class="eyebrow symbol">@JSONCodable</p>
+        <h3 id="f-models">Your model, without the containers</h3>
+        <p>The macro writes the code that reads members straight from the parser and writes them straight to the output. There is no <code>Decoder</code>, no <code>Encoder</code> and no tree in between.</p>
+        <ul class="checks">
+          <li>Structs, classes with subclasses, and enums, also generic or nested.</li>
+          <li><code>CodingKeys</code>, optional members and errors work as in synthesized <code>Codable</code>.</li>
+          <li><code>JSONNumber</code> properties keep every digit.</li>
+        </ul>
+        <p class="links"><a href="{{route:JSONMacros/documentation/jsonmacros/membersanddefaults/}}">Members and defaults</a> · <a href="{{route:JSONMacros/documentation/jsonmacros/comingfromcodable/}}">Coming from Codable</a></p>
+      </div>
+      <div class="panel scroll" tabindex="0" role="region" aria-label="JSON of generated types">
+        <table class="facts-table">
+          <thead><tr><th scope="col">Swift</th><th scope="col">Observed</th></tr></thead>
+          <tbody>
+            <tr><td><code>@JSONName("display_name")</code></td><td>{{observed:QuickStart:"display_name":"Ada"}}</td></tr>
+            <tr><td><code>var amount: JSONNumber</code></td><td>{{observed:ExactAmount:0.10000000000000000001}}</td></tr>
+            <tr><td><code>.discounted(2.5)</code></td><td>{{observed:OrderEvent:{"discounted":{"_0":2.5}}}}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="feature" aria-labelledby="f-json">
+      <div class="feature-text">
+        <p class="eyebrow symbol">#json</p>
+        <h3 id="f-json">JSON in your source, checked like Swift</h3>
+        <p>The text is parsed while your program is compiled. What reaches the binary is the finished value, so there is nothing to parse at launch and no <code>try!</code>.</p>
+        <ul class="checks">
+          <li>Syntax errors, repeated keys and invalid numbers stop the build.</li>
+          <li>Numbers keep their spelling and members their order.</li>
+          <li>Comments and trailing commas are available with <code>syntax: .jsonc</code>.</li>
+        </ul>
+        <p class="links"><a href="{{route:JSONMacros/documentation/jsonmacros/checkedliterals/}}">Checked JSON literals</a></p>
+      </div>
+      <div>{{file:DuplicateKey.swift}}{{error:DuplicateKey}}</div>
+    </article>
+
+    <article class="feature" aria-labelledby="f-path">
+      <div class="feature-text">
+        <p class="eyebrow symbol">#jsonPath</p>
+        <h3 id="f-path">Queries that cannot be misspelled</h3>
+        <p>An RFC 9535 query is compiled with your program. At run time its plan is built once for each query text and shared.</p>
+        <p class="links"><a href="{{route:JSONPathMacros/documentation/jsonpathmacros/checkedqueries/}}">Checked queries</a> · <a href="https://thorfuchs.github.io/Swift-JSON/#jsonpath">JSONPath in Swift JSON</a></p>
+      </div>
+      <div>{{file:BrokenQuery.swift}}{{error:BrokenQuery}}</div>
+    </article>
+  </div>
+</section>
+
+<section id="gallery" class="band" aria-labelledby="gallery-title">
+  <div class="wrap">
+    <h2 id="gallery-title">Gallery</h2>
+    <p class="section-lead">Complete programs with their real output. Each was compiled and run while this site was built, and the build stops if an output changes.</p>
+    <ul class="jump" aria-label="Gallery examples">
+      <li><a href="#exact">Exact amounts</a></li>
+      <li><a href="#enums">Enums</a></li>
+      <li><a href="#strict">Strict members</a></li>
+      <li><a href="#literals">JSON literals</a></li>
+      <li><a href="#queries">Queries</a></li>
+      <li><a href="#errors">Compile errors</a></li>
+    </ul>
+
+    <article class="example" id="exact" aria-labelledby="exact-title">
+      <h3 id="exact-title">Keep an amount exact</h3>
+      <p>The type of a property decides what fits. <code>Int64</code> holds an ID that a <code>Double</code> would round, and <code>JSONNumber</code> holds any decimal.</p>
+      <div class="pair program"><div>{{file:ExactAmount.swift}}</div><div>{{output:ExactAmount}}</div></div>
+    </article>
+
+    <article class="example" id="enums" aria-labelledby="enums-title">
+      <h3 id="enums-title">Write and read enums</h3>
+      <p>Raw values become plain JSON values. Associated values use the same shape as synthesized <code>Codable</code>.</p>
+      <div class="pair program"><div>{{file:OrderEvent.swift}}</div><div>{{output:OrderEvent}}</div></div>
+      <p class="links"><a href="{{route:JSONMacros/documentation/jsonmacros/enumsandclasses/}}">Enums and classes</a></p>
+    </article>
+
+    <article class="example" id="strict" aria-labelledby="strict-title">
+      <h3 id="strict-title">Refuse what does not belong</h3>
+      <p>Errors are the <code>DecodingError</code> values you know, with the path to the member. Unknown members are skipped, or refused if you ask for it.</p>
+      <div class="pair program"><div>{{file:StrictMembers.swift}}</div><div>{{output:StrictMembers}}</div></div>
+      <p class="links"><a href="{{route:JSONMacros/documentation/jsonmacros/membersanddefaults/}}">Members, names and defaults</a></p>
+    </article>
+
+    <article class="example" id="literals" aria-labelledby="literals-title">
+      <h3 id="literals-title">Ship default settings as JSON</h3>
+      <p>The first line uses the default spelling of numbers, the second repeats the spelling in the literal, including the trailing zero.</p>
+      <div class="pair program"><div>{{file:DefaultSettings.swift}}</div><div>{{output:DefaultSettings}}</div></div>
+      <p class="links"><a href="{{route:JSONMacros/documentation/jsonmacros/checkedliterals/}}">Checked JSON literals</a></p>
+    </article>
+
+    <article class="example" id="queries" aria-labelledby="queries-title">
+      <h3 id="queries-title">Find items with a checked query</h3>
+      <p>Select the SKU of every item that costs less than 5.</p>
+      <div class="pair program"><div>{{file:CheapItems.swift}}</div><div>{{output:CheapItems}}</div></div>
+      <p class="links"><a href="{{route:JSONPathMacros/documentation/jsonpathmacros/checkedqueries/}}">Checked queries</a></p>
+    </article>
+
+    <article class="example" id="errors" aria-labelledby="errors-title">
+      <h3 id="errors-title">See a mistake before your users do</h3>
+      <p>Two properties with the same JSON name cannot both be read. The macro says so. The site build checks that this file and the two refused literals above still do not compile, and that the messages are these.</p>
+      <div class="pair program"><div>{{file:TwoNames.swift}}</div><div>{{error:TwoNames}}</div></div>
+    </article>
+  </div>
+</section>
+
+<section id="reference" class="band alt" aria-labelledby="reference-title">
+  <div class="wrap">
+    <h2 id="reference-title">Guides and API reference</h2>
+    <p class="section-lead">Two libraries. Add only the one you need.</p>
+    {{reference}}
+    <p class="note">On any reference page, press <kbd>/</kbd> to search its symbols and guides.</p>
+  </div>
+</section>
+
+<section id="family" class="band" aria-labelledby="family-title">
+  <div class="wrap">
+    <h2 id="family-title">The Swift JSON family</h2>
+    <p class="section-lead">Macros live in their own package because they need swift-syntax. Swift JSON itself has no dependencies.</p>
+    {{family}}
+  </div>
+</section>
+</main>
+
+{{footer}}
+</body>
+</html>

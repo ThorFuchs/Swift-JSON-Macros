@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Documentation website with a quick start, checked examples and guides, in the design of the Swift JSON site. It documents the latest release and moves to a new one by itself.
+- DocC guides for models, enums and classes, moving from `Codable`, JSON literals and queries.
+- Doc comments no longer say that `#json` and `#jsonPath` errors point at the column inside the literal: the compiler marks the literal.
+- Contributing, security, support, release and conduct documents, and issue forms.
+
 ## 2.0.1 (2026-12-21)
 
 - `#json`: removes the compiler warning "'as' test is always true" in `JSONLiteralMacro.swift`. Swift-JSON 2.0's parser throws only `JSONFailure` (typed throws), so the extra catch clause was dead. No behavior change.

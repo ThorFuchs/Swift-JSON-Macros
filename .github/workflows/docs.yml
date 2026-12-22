@@ -1,0 +1,95 @@
+name: Documentation
+# Builds and checks the documentation website (Documentation/Site/README.md).
+# Pull requests: build only. main and manual runs: publish to GitHub Pages, if the
+# code is that of the newest release. A new release starts a run on main.
+
+on:
+  push:
+    branches: [main]
+  # Every pull request, so the check can be required by branch protection.
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.event_name == 'release' && 'release' || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # GitHub Pages accepts deployments from main only, so a release cannot publish by itself.
+  release:
+    name: Documentation / start for release
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run docs.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  build:
+    name: Documentation / build
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    timeout-minutes: 30
+    outputs:
+      released: ${{ steps.site.outputs.released }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The site documents release tags.
+      - name: Prepare container
+        run: |
+          git config --global --add safe.directory '*'
+          command -v python3 || (apt-get update && apt-get install -y --no-install-recommends python3)
+      - name: Build and check the site
+        id: site
+        run: python3 Scripts/build_site.py
+      # Artifact uploads refuse the colons in DocC file names, so pack the site first.
+      - name: Pack preview
+        if: github.event_name == 'pull_request'
+        run: tar -cf .build/documentation-preview.tar -C .build/site .
+      - name: Keep preview
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: documentation-preview
+          path: .build/documentation-preview.tar
+          retention-days: 14
+      - name: Package site
+        if: github.event_name != 'pull_request' && steps.site.outputs.released == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: .build/site
+
+  deploy:
+    name: Documentation / publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.released == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

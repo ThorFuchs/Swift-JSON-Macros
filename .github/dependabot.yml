@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Swift dependencies are version ranges (`from:`) on purpose; consumers resolve them.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

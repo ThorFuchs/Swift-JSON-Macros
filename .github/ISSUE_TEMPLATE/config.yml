@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/ThorFuchs/Swift-JSON-Macros/security/advisories/new
+    about: Use private vulnerability reporting for anything security-sensitive.
+  - name: Problem in Swift-JSON itself (parser, writer, schema engine)
+    url: https://github.com/ThorFuchs/Swift-JSON/issues
+    about: Report it to Swift-JSON when it also happens without the macros.
+  - name: Documentation
+    url: https://thorfuchs.github.io/Swift-JSON-Macros/
+    about: Guides and API reference.
