@@ -5,8 +5,8 @@ import Synchronization
 /// An RFC 9535 JSONPath query checked while compiling.
 ///
 /// The query is compiled with Swift-JSON's JSONPath compiler and `.balanced` limits
-/// when the program is built, so a syntax error is a compile error at its column in
-/// the literal. At run time the plan is compiled once per query text and shared.
+/// when the program is built, so a syntax error is a compile error at the literal.
+/// At run time the plan is compiled once per query text and shared.
 ///
 /// ```swift
 /// let titles = #jsonPath("$.store.book[?@.price < 10].title")

@@ -1,0 +1,24 @@
+{
+  "name": "Swift JSON Macros",
+  "repository": "Swift-JSON-Macros",
+  "nav": [["#get-started", "Get started"], ["#capabilities", "Capabilities"], ["#gallery", "Gallery"], ["#reference", "Guides and reference"], ["#family", "Family"]],
+  "lines": [
+    {"id": "main", "major": 2, "catalogs": [
+      {"module": "JSONMacros", "path": "JSONMacros", "text": "Generated coding for structs, classes and enums with @JSONCodable, and checked JSON literals with #json. Start here."},
+      {"module": "JSONPathMacros", "path": "JSONPathMacros", "text": "RFC 9535 queries that the compiler checks, with #jsonPath."}
+    ]}
+  ],
+  "gallery": "Examples/Gallery",
+  "programs": ["QuickStart", "ExactAmount", "OrderEvent", "StrictMembers", "DefaultSettings", "CheapItems"],
+  "macro_plugin": "JSONMacrosPlugin",
+  "keep": [
+    "JSONMacros/documentation/jsonmacros",
+    "JSONMacros/documentation/jsonmacros/gettingstarted",
+    "JSONMacros/documentation/jsonmacros/membersanddefaults",
+    "JSONMacros/documentation/jsonmacros/enumsandclasses",
+    "JSONMacros/documentation/jsonmacros/comingfromcodable",
+    "JSONMacros/documentation/jsonmacros/checkedliterals",
+    "JSONPathMacros/documentation/jsonpathmacros",
+    "JSONPathMacros/documentation/jsonpathmacros/checkedqueries"
+  ]
+}

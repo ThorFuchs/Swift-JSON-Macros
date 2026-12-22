@@ -1,0 +1,4 @@
+{"created":{"id":7,"status":"in_transit"}}
+{"discounted":{"_0":2.5}}
+{"cancelled":{}}
+created(id: 8, status: OrderEvent.Status.open)

@@ -1,0 +1,5 @@
+accepted: 500 cents
+missing member: cents
+wrong type at: ["cents"]
+accepted: 500 cents
+rejected at: ["memo"], Unknown JSON member

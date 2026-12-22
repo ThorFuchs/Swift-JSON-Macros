@@ -1,0 +1,3 @@
+{"theme":"dark","retries":3,"ratio":0.25,"tags":["a","b"]}
+{"theme":"dark","retries":3,"ratio":0.250,"tags":["a","b"]}
+same theme: true
