@@ -43,7 +43,7 @@ jobs:
     outputs:
       released: ${{ steps.site.outputs.released }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # The site documents release tags.
