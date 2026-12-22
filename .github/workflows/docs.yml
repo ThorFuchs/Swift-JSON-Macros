@@ -54,13 +54,16 @@ jobs:
       - name: Build and check the site
         id: site
         run: python3 Scripts/build_site.py
+      # Artifact uploads refuse the colons in DocC file names, so pack the site first.
+      - name: Pack preview
+        if: github.event_name == 'pull_request'
+        run: tar -cf .build/documentation-preview.tar -C .build/site .
       - name: Keep preview
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: documentation-preview
-          path: .build/site
-          include-hidden-files: true
+          path: .build/documentation-preview.tar
           retention-days: 14
       - name: Package site
         if: github.event_name != 'pull_request' && steps.site.outputs.released == 'true'

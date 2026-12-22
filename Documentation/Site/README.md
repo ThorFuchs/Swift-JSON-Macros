@@ -20,6 +20,8 @@ Scripts/build_site.py --serve    # the same, then serves it on localhost:8770
 Scripts/build_site.py --record   # accepts changed example outputs; review the diff
 ```
 
+Every pull request keeps its site as the artifact `documentation-preview`. To look at it, unpack the tar file into an empty folder named `Swift-JSON-Macros`, run `python3 -m http.server` in the folder above it and open `http://localhost:8000/Swift-JSON-Macros/`.
+
 ## What the build checks
 
 - Every example is compiled and run. A changed output fails the build.
