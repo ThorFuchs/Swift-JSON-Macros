@@ -276,7 +276,9 @@ class Examples:
             if probe.connect_ex(('127.0.0.1', 8080)) == 0:
                 raise SiteError('Port 8080 is in use; the example servers need it')
         with tempfile.TemporaryFile() as log:
-            server = subprocess.Popen([pathlib.Path(binaries) / product], cwd=package, stdout=log, stderr=log)
+            # Containers set HOSTNAME, and Vapor 5 prefers it to the address in the program.
+            clean = {key: value for key, value in os.environ.items() if key not in ('HOSTNAME', 'PORT', 'BIND')}
+            server = subprocess.Popen([pathlib.Path(binaries) / product], cwd=package, env=clean, stdout=log, stderr=log)
             try:
                 for request in requests:
                     status, kind, body = self.send(server, request)
@@ -286,6 +288,11 @@ class Examples:
                     elif (status[:3], kind, body) != (request.get('status', '')[:3], request.get('type'), request.get('response')):
                         raise SiteError(f'{product} of {line.version} answers {request["id"]} with {status} {kind}\n{body}\n'
                                         f'instead of {request.get("status")} {request.get("type")}\n{request.get("response")}')
+            except (SiteError, OSError, http.client.HTTPException) as error:
+                state = 'is still running' if server.poll() is None else f'ended with status {server.returncode}'
+                log.seek(0)
+                output = log.read().decode(errors='replace')[-20000:]
+                raise SiteError(f'{error or type(error).__name__}\n{product} of {line.version} {state}. Its output:\n{output}') from None
             finally:
                 server.terminate()
                 try:
@@ -295,7 +302,8 @@ class Examples:
                     server.wait()
 
     def send(self, server, request):
-        deadline = time.monotonic() + 30
+        # A crashed server can spend half a minute on its backtrace before it ends.
+        deadline = time.monotonic() + 90
         while True:
             connection = http.client.HTTPConnection('127.0.0.1', 8080, timeout=10)
             try:
