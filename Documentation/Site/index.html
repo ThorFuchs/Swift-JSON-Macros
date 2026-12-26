@@ -134,6 +134,7 @@
       <li><a href="#strict">Strict members</a></li>
       <li><a href="#literals">JSON literals</a></li>
       <li><a href="#queries">Queries</a></li>
+      <li><a href="#schemas">Schemas</a></li>
       <li><a href="#errors">Compile errors</a></li>
     </ul>
 
@@ -169,6 +170,13 @@
       <p>Select the SKU of every item that costs less than 5.</p>
       <div class="pair program"><div>{{file:CheapItems.swift}}</div><div>{{output:CheapItems}}</div></div>
       <p class="links"><a href="{{route:JSONPathMacros/documentation/jsonpathmacros/checkedqueries/}}">Checked queries</a></p>
+    </article>
+
+    <article class="example" id="schemas" aria-labelledby="schemas-title">
+      <h3 id="schemas-title">Describe a type for others</h3>
+      <p>The same type gives you a JSON Schema: names, optional members and doc comments come from the declaration. Check incoming JSON with it before you decode, or publish it for the people who send you data.</p>
+      <div class="pair program"><div>{{file:DescribedOrder.swift}}</div><div>{{output:DescribedOrder}}</div></div>
+      <p class="links"><a href="{{route:JSONSchemaMacros/documentation/jsonschemamacros/describingtypes/}}">Describing types</a></p>
     </article>
 
     <article class="example" id="errors" aria-labelledby="errors-title">

@@ -6,7 +6,8 @@ import SwiftSyntaxMacros
 
 @main
 struct JSONMacrosPlugin: CompilerPlugin {
-    let providingMacros: [any Macro.Type] = [JSONCodableMacro.self, JSONNameMacro.self, JSONLiteralMacro.self, JSONPathMacro.self]
+    let providingMacros: [any Macro.Type] = [JSONCodableMacro.self, JSONNameMacro.self, JSONLiteralMacro.self, JSONPathMacro.self,
+                                              JSONSchemaMacro.self, JSONConstraintMacro.self]
 }
 
 struct JSONMacroMessage: DiagnosticMessage {
@@ -518,14 +519,9 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
         return result
     }
 
-    /// Conformances for an enum without raw values, in synthesized Codable's shape
-    /// (SE-0295): `{"case":{"label":value,"_1":value}}`, `{"case":{}}` without values.
-    /// `CodingKeys` renames or leaves out cases, `<Case>CodingKeys` renames or leaves
-    /// out associated values (which then need a default), as for synthesized Codable.
-    static func caseExtension(of enumeration: EnumDeclSyntax, node: AttributeSyntax, type: some TypeSyntaxProtocol,
-                              protocols: [TypeSyntax], in context: some MacroExpansionContext) -> [ExtensionDeclSyntax] {
-        let (decodes, encodes, conformances) = coding(of: enumeration, conformingTo: protocols)
-        guard decodes || encodes else { return [] }
+    /// The cases of an enum without raw values, renamed and selected by its key enums;
+    /// nil after a diagnosed error.
+    static func cases(of enumeration: EnumDeclSyntax, node: AttributeSyntax, in context: some MacroExpansionContext) -> [EnumCase]? {
         var failed = false
         var cases: [EnumCase] = []
         for member in enumeration.memberBlock.members {
@@ -579,12 +575,24 @@ public struct JSONCodableMacro: ExtensionMacro, MemberMacro {
                 failed = true
             }
         }
-        guard !failed else { return [] }
+        guard !failed else { return nil }
         guard !cases.isEmpty else {
             context.diagnose(Diagnostic(node: node, message: JSONMacroMessage(
                 message: "@JSONCodable needs at least one enum case", id: "enum-empty")))
-            return []
+            return nil
         }
+        return cases
+    }
+
+    /// Conformances for an enum without raw values, in synthesized Codable's shape
+    /// (SE-0295): `{"case":{"label":value,"_1":value}}`, `{"case":{}}` without values.
+    /// `CodingKeys` renames or leaves out cases, `<Case>CodingKeys` renames or leaves
+    /// out associated values (which then need a default), as for synthesized Codable.
+    static func caseExtension(of enumeration: EnumDeclSyntax, node: AttributeSyntax, type: some TypeSyntaxProtocol,
+                              protocols: [TypeSyntax], in context: some MacroExpansionContext) -> [ExtensionDeclSyntax] {
+        let (decodes, encodes, conformances) = coding(of: enumeration, conformingTo: protocols)
+        guard decodes || encodes else { return [] }
+        guard var cases = self.cases(of: enumeration, node: node, in: context) else { return [] }
         // Name the value types through the aliases the member role declared in the body.
         for caseIndex in cases.indices {
             for index in cases[caseIndex].values.indices {

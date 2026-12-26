@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New product `JSONSchemaMacros` with `@JSONSchema`: describes a struct or an enum as a JSON Schema 2020-12 with the member names of `@JSONCodable`, doc comments as `description` and references for types used more than once. `@JSONConstraint` adds rules such as `.minimum(0)` to a property. The schema follows the coding options, so a `Date` is described as it is written (#9).
 - Documentation website with a quick start, checked examples and guides, in the design of the Swift JSON site. It documents the latest release and moves to a new one by itself.
 - DocC guides for models, enums and classes, moving from `Codable`, JSON literals and queries.
 - Doc comments no longer say that `#json` and `#jsonPath` errors point at the column inside the literal: the compiler marks the literal.
