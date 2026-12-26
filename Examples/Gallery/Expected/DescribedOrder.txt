@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "One line of an order.",
+  "properties": {
+    "sku": {
+      "type": "string"
+    },
+    "quantity": {
+      "type": "integer",
+      "description": "How many to send.",
+      "minimum": 1
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "sku",
+    "quantity"
+  ]
+}
+{"sku": "A-1", "quantity": 2} is valid
+{"sku": "A-1", "quantity": 0} is not valid: /quantity

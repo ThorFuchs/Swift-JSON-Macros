@@ -28,6 +28,7 @@
 // target dependencies
 .product(name: "JSONMacros", package: "Swift-JSON-Macros"),
 .product(name: "JSONPathMacros", package: "Swift-JSON-Macros"),   // only for #jsonPath
+.product(name: "JSONSchemaMacros", package: "Swift-JSON-Macros"), // only for @JSONSchema
 ```
 
 ```swift
@@ -46,7 +47,7 @@ let user = try JSONParser().decode(User.self, from: data)
 let bytes = try JSONWriter().encode(user)      // {"id":7,"display_name":"Ada"}
 ```
 
-`JSONMacros` re-exports `JSON` and `JSONPathMacros` re-exports `JSONPath`, so one import is enough.
+`JSONMacros` re-exports `JSON`, `JSONPathMacros` re-exports `JSONPath` and `JSONSchemaMacros` re-exports `JSONSchema`, so one import is enough.
 
 ## Features
 
@@ -98,6 +99,28 @@ let matches = try cheapTitles.evaluate(document)
 ```
 
 An RFC 9535 query with a mistake does not compile. At run time the plan is compiled once for each query text and shared.
+
+### `@JSONSchema` descriptions
+
+```swift
+import JSONMacros
+import JSONSchemaMacros
+
+/// A registered person.
+@JSONSchema @JSONCodable
+struct User {
+    var id: Int
+    /// The name shown to others.
+    @JSONConstraint(.minLength(1)) var name: String
+    var email: String?
+}
+
+let schema = try User.jsonSchemaDocument()   // ready for JSONSchemaCompiler
+```
+
+The schema describes the JSON that `@JSONCodable` and synthesized `Codable` write: the same member names, optional members outside `required`, enums by their raw values or cases. Doc comments become `description`. Types that are used twice or contain themselves become `$defs` entries.
+
+Pass the `JSONCodingOptions` you code with, since they change the JSON: with `dateStrategy = .iso8601` a `Date` is a `date-time` string, and with `unknownMembers = .reject` objects are closed.
 
 ## Documentation
 

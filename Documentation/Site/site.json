@@ -5,11 +5,12 @@
   "lines": [
     {"id": "main", "major": 2, "catalogs": [
       {"module": "JSONMacros", "path": "JSONMacros", "text": "Generated coding for structs, classes and enums with @JSONCodable, and checked JSON literals with #json. Start here."},
-      {"module": "JSONPathMacros", "path": "JSONPathMacros", "text": "RFC 9535 queries that the compiler checks, with #jsonPath."}
+      {"module": "JSONPathMacros", "path": "JSONPathMacros", "text": "RFC 9535 queries that the compiler checks, with #jsonPath."},
+      {"module": "JSONSchemaMacros", "path": "JSONSchemaMacros", "text": "JSON Schema 2020-12 from your structs and enums, with @JSONSchema and @JSONConstraint."}
     ]}
   ],
   "gallery": "Examples/Gallery",
-  "programs": ["QuickStart", "ExactAmount", "OrderEvent", "StrictMembers", "DefaultSettings", "CheapItems"],
+  "programs": ["QuickStart", "ExactAmount", "OrderEvent", "StrictMembers", "DefaultSettings", "CheapItems", "DescribedOrder"],
   "macro_plugin": "JSONMacrosPlugin",
   "keep": [
     "JSONMacros/documentation/jsonmacros",
@@ -19,6 +20,8 @@
     "JSONMacros/documentation/jsonmacros/comingfromcodable",
     "JSONMacros/documentation/jsonmacros/checkedliterals",
     "JSONPathMacros/documentation/jsonpathmacros",
-    "JSONPathMacros/documentation/jsonpathmacros/checkedqueries"
+    "JSONPathMacros/documentation/jsonpathmacros/checkedqueries",
+    "JSONSchemaMacros/documentation/jsonschemamacros",
+    "JSONSchemaMacros/documentation/jsonschemamacros/describingtypes"
   ]
 }

@@ -2,6 +2,7 @@
 // Built with default MainActor isolation, as new app targets are.
 import Foundation
 import JSONMacros
+import JSONSchemaMacros
 import Testing
 
 @JSONCodable
@@ -33,4 +34,16 @@ nonisolated func decodeSettingsOffMainActor(_ data: Data) throws -> Settings {
 @Test func valueTypesCodeOffTheMainActor() async throws {
     let settings = try await Task.detached { try decodeSettingsOffMainActor(Data(#"{"theme":"light","size":2}"#.utf8)) }.value
     #expect(settings == Settings(theme: "light", size: 2))
+}
+
+@JSONSchema
+struct Described { var kind: DescribedKind; var name: String }
+@JSONSchema
+enum DescribedKind: String { case a, b }
+
+nonisolated func describeOffMainActor() throws -> JSONSchemaDocument { try Described.jsonSchemaDocument() }
+
+@Test func schemasAreDescribedOffTheMainActor() async throws {
+    let schema = try await Task.detached { try describeOffMainActor() }.value
+    #expect(schema.raw["required"] == ["kind", "name"])
 }

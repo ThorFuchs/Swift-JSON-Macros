@@ -3,7 +3,7 @@
 import PackageDescription
 
 /// One executable target for each program on the documentation website.
-let programs = ["QuickStart", "ExactAmount", "OrderEvent", "StrictMembers", "DefaultSettings", "CheapItems"]
+let programs = ["QuickStart", "ExactAmount", "OrderEvent", "StrictMembers", "DefaultSettings", "CheapItems", "DescribedOrder"]
 
 let package = Package(
     name: "JSONMacrosGallery",
@@ -15,6 +15,7 @@ let package = Package(
         .executableTarget(name: name, dependencies: [
             .product(name: "JSONMacros", package: "Swift-JSON-Macros"),
             .product(name: "JSONPathMacros", package: "Swift-JSON-Macros"),
+            .product(name: "JSONSchemaMacros", package: "Swift-JSON-Macros"),
         ])
     },
     swiftLanguageModes: [.v6]

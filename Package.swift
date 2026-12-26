@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "JSONMacros", targets: ["JSONMacros"]),
         .library(name: "JSONPathMacros", targets: ["JSONPathMacros"]),
+        .library(name: "JSONSchemaMacros", targets: ["JSONSchemaMacros"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ThorFuchs/Swift-JSON.git", from: "2.0.0"),
@@ -29,17 +30,18 @@ let package = Package(
         ),
         .target(name: "JSONMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSON", package: "Swift-JSON")]),
         .target(name: "JSONPathMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSONPath", package: "Swift-JSON")]),
+        .target(name: "JSONSchemaMacros", dependencies: ["JSONMacrosPlugin", .product(name: "JSON", package: "Swift-JSON"), .product(name: "JSONSchema", package: "Swift-JSON")]),
         .testTarget(
             name: "JSONMacrosTests",
             dependencies: [
-                "JSONMacros", "JSONPathMacros", "JSONMacrosPlugin",
+                "JSONMacros", "JSONPathMacros", "JSONSchemaMacros", "JSONMacrosPlugin",
                 .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             ]
         ),
         .testTarget(
             name: "JSONMacrosMainActorTests",
-            dependencies: ["JSONMacros"],
+            dependencies: ["JSONMacros", "JSONSchemaMacros"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
     ],
