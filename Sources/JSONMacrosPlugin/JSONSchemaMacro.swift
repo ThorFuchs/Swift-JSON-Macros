@@ -80,8 +80,8 @@ public struct JSONSchemaMacro: MemberMacro, ExtensionMacro {
         let members = fields.map { field in
             let variable = variables[field.property]
             var extra = variable.flatMap { documentation(of: $0, before: $0.bindingSpecifier) }.map { ", description: \(JSONCodableMacro.literal($0))" } ?? ""
-            let constraints = variable.map { constraints(of: $0) } ?? []
-            if !constraints.isEmpty { extra += ", constraints: [\(constraints.joined(separator: ", "))]" }
+            let rules = variable.map { constraints(of: $0) } ?? []
+            if !rules.isEmpty { extra += ", constraints: [\(rules.joined(separator: ", "))]" }
             // A constant with an initial value is written, but decoding does not need it.
             return member(field.key, type: field.type, wrapped: field.wrapped, isRequired: !field.initializedConstant, extra)
         }
