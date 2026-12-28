@@ -10,7 +10,7 @@ In `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.1"),
+    .package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.1.0"),
 ],
 targets: [
     .target(name: "App", dependencies: [

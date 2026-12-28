@@ -23,7 +23,7 @@
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.0.1"),
+.package(url: "https://github.com/ThorFuchs/Swift-JSON-Macros.git", from: "2.1.0"),
 
 // target dependencies
 .product(name: "JSONMacros", package: "Swift-JSON-Macros"),
